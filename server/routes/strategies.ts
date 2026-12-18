@@ -93,7 +93,7 @@ strategies.post('/:id/duplicate', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-/** Reads the stored PDF, extracts its text, asks OpenAI for structured rules, and stores them UNCONFIRMED for user review. */
+/** Reads the stored PDF, extracts its text, asks the configured AI provider for structured rules, and stores them UNCONFIRMED for user review. */
 strategies.post('/:id/extract', async (req, res, next) => {
   const db = req.db!
   try {

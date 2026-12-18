@@ -8,17 +8,27 @@ let client: OpenAI | null = null
 export const setOpenAIClient = (c: OpenAI | null) => { client = c }   // test seam
 function openai() {
   const e = env()
-  if (!e.openaiKey) throw notConfigured('OpenAI', missingEnv(e).openai)
-  return (client ??= new OpenAI({ apiKey: e.openaiKey, timeout: 90_000, maxRetries: 2 }))
+  const providerName = e.aiProvider === 'groq' ? 'Groq' : 'OpenAI'
+  if (!e.openaiKey) throw notConfigured(providerName, missingEnv(e).openai)
+  return (client ??= new OpenAI({ apiKey: e.openaiKey, baseURL: e.aiBaseUrl, timeout: 90_000, maxRetries: 2 }))
 }
 function wrap(err: unknown): never {
   if (err instanceof HttpError) throw err
   const s = (err as { status?: number })?.status
   const m = (err as Error).message
-  if (s === 401) throw new HttpError(502, 'OPENAI_AUTH', 'OpenAI rejected OPENAI_API_KEY.')
-  if (s === 429) throw new HttpError(429, 'OPENAI_RATE_LIMIT', 'OpenAI rate limit or quota exceeded. Check your OpenAI billing/usage.')
-  if (s === 404) throw new HttpError(502, 'OPENAI_MODEL', `OpenAI model not available (${env().openaiModel}). Check OPENAI_MODEL.`)
-  throw new HttpError(502, 'OPENAI_ERROR', `OpenAI request failed: ${m}`)
+  const e = env()
+  const providerName = e.aiProvider === 'groq' ? 'Groq' : 'OpenAI'
+  const keyName = e.aiProvider === 'groq' ? 'GROQ_API_KEY' : 'OPENAI_API_KEY'
+  const modelName = e.aiProvider === 'groq' ? 'GROQ_MODEL' : 'OPENAI_MODEL'
+  if (s === 401) throw new HttpError(502, 'OPENAI_AUTH', `${providerName} rejected ${keyName}.`)
+  if (s === 429) throw new HttpError(429, 'OPENAI_RATE_LIMIT', `${providerName} rate limit or quota exceeded. Check provider usage and limits.`)
+  if (s === 404) throw new HttpError(502, 'OPENAI_MODEL', `${providerName} model not available (${e.openaiModel}). Check ${modelName}.`)
+  if (s === 400 && e.aiProvider === 'groq') throw new HttpError(502, 'GROQ_INVALID_JSON', 'Groq could not format this document as structured JSON. Try again, or set GROQ_MODEL to openai/gpt-oss-120b in the server environment.')
+  throw new HttpError(502, 'OPENAI_ERROR', `${providerName} request failed: ${m}`)
+}
+
+function isGroqBadRequest(err: unknown) {
+  return env().aiProvider === 'groq' && (err as { status?: number })?.status === 400
 }
 
 const nullable = (t: string) => ({ type: [t, 'null'] })
@@ -56,19 +66,34 @@ export async function extractRules(text: string): Promise<ExtractResult> {
   const truncated = text.length > MAX_CHARS
   const model = env().openaiModel
   let content: string | null | undefined
+  const messages = [{ role: 'system' as const, content: SYSTEM }, { role: 'user' as const, content: `Document text:\n\n${text.slice(0, MAX_CHARS)}` }]
   try {
-    const r = await openai().chat.completions.create({
-      model, temperature: 0,
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: `Document text:\n\n${text.slice(0, MAX_CHARS)}` }],
-      response_format: { type: 'json_schema', json_schema: RULE_JSON_SCHEMA as never },
-    })
+    let r
+    try {
+      r = await openai().chat.completions.create({
+        model, temperature: 0, messages,
+        response_format: { type: 'json_schema', json_schema: RULE_JSON_SCHEMA as never },
+      })
+    } catch (e) {
+      // Groq can reject a generated structured response with 400 even when the
+      // schema is accepted. Retry in JSON mode, then validate every rule below.
+      if (!isGroqBadRequest(e)) throw e
+      r = await openai().chat.completions.create({
+        model, temperature: 0,
+        messages: [
+          { role: 'system', content: `${SYSTEM}\nReturn only a JSON object that matches this schema. Include every listed property for each rule. Use an empty rules array when no rules are found.\n${JSON.stringify(RULE_JSON_SCHEMA.schema)}` },
+          messages[1],
+        ],
+        response_format: { type: 'json_object' },
+      })
+    }
     content = r.choices[0]?.message?.content
-    if (r.choices[0]?.message?.refusal) throw new HttpError(422, 'OPENAI_REFUSAL', 'The model declined to process this document.')
+    if (r.choices[0]?.message?.refusal) throw new HttpError(422, 'OPENAI_REFUSAL', 'The AI provider declined to process this document.')
   } catch (e) { wrap(e) }
   let parsed: unknown
-  try { parsed = JSON.parse(content ?? '') } catch { throw new HttpError(502, 'OPENAI_BAD_JSON', 'OpenAI returned invalid JSON. Please retry.') }
+  try { parsed = JSON.parse(content ?? '') } catch { throw new HttpError(502, 'OPENAI_BAD_JSON', `${env().aiProvider === 'groq' ? 'Groq' : 'OpenAI'} returned invalid JSON. Please retry.`) }
   const arr = z.object({ rules: z.array(z.unknown()) }).safeParse(parsed)
-  if (!arr.success) throw new HttpError(502, 'OPENAI_BAD_JSON', 'OpenAI response did not match the expected structure.')
+  if (!arr.success) throw new HttpError(502, 'OPENAI_BAD_JSON', 'AI response did not match the expected structure.')
   const warnings: string[] = []
   const rules: RuleInput[] = []
   arr.data.rules.forEach((raw, i) => {

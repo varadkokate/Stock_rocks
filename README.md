@@ -1,7 +1,7 @@
 # Quantora - Stock Strategy Analysis & Backtesting
 
 Vite + React + TypeScript frontend, Express + TypeScript API (`server/`), Supabase (Auth, Postgres, private Storage),
-OpenAI (rule extraction + explanations), Twelve Data (market data).
+Groq or OpenAI (rule extraction + explanations), Twelve Data (market data).
 
 ## Setup
 1. `npm install`
@@ -14,12 +14,14 @@ OpenAI (rule extraction + explanations), Twelve Data (market data).
    | `NEXT_PUBLIC_SUPABASE_URL` | Supabase > Project Settings > API | yes |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon key or new `sb_publishable_...` key | yes |
    | `SUPABASE_SERVICE_ROLE_KEY` | service_role key or new `sb_secret_...` key | **never** (server only) |
-   | `OPENAI_API_KEY`, `OPENAI_MODEL` | platform.openai.com | never |
+   | `AI_PROVIDER` | `groq` or `openai`; defaults to Groq when `GROQ_API_KEY` is set | never |
+   | `GROQ_API_KEY`, `GROQ_MODEL` | console.groq.com/keys; default model `openai/gpt-oss-20b` | never |
+   | `OPENAI_API_KEY`, `OPENAI_MODEL` | platform.openai.com (optional alternative) | never |
    | `STOCK_API_KEY` | twelvedata.com | never |
    | `STOCK_API_PROVIDER`, `STOCK_API_BASE_URL` | defaults `twelvedata`, `https://api.twelvedata.com` | never |
    | `STOCK_API_RATE_PER_MIN` (optional) | your plan's per-minute credit limit (free = 8) | never |
 4. `npm run dev` - web on http://localhost:3000, API on :8787 (proxied at `/api`).
-5. `npm run check:integrations` - live check of Supabase (tables, RLS, storage isolation), OpenAI and Twelve Data.
+5. `npm run check:integrations` - live check of Supabase (tables, RLS, storage isolation), the selected AI provider and Twelve Data.
 6. `npm test` (unit tests) and `npm run build`.
 
 ## Architecture / security
@@ -29,7 +31,7 @@ OpenAI (rule extraction + explanations), Twelve Data (market data).
 - PDFs live in the private `strategy-pdfs` bucket under `<user_id>/<strategy_id>/`; storage policies match the folder to `auth.uid()`.
 
 ## How results are produced
-- OpenAI turns PDF text into structured rules (strict JSON schema, Zod-validated, quotes grounded against the PDF).
+- Groq or OpenAI turns PDF text into structured rules (strict JSON schema, Zod-validated, quotes grounded against the PDF).
   Ambiguous/unsupported rules must be reviewed before they can be confirmed. The original PDF quote is immutable.
 - Analysis and backtests use **deterministic code** (`server/engine/`). AI explanations are rejected if they contain a number
   not present in the computed facts; the code-generated explanation is used instead.
