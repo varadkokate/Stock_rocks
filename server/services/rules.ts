@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-export const METRICS = ['close', 'volume', 'sma', 'ema', 'rsi', 'pe_ratio', 'pb_ratio', 'roe', 'debt_to_equity', 'revenue_growth', 'dividend_yield', 'target_pct', 'stop_loss_pct', 'max_holding_days', 'unsupported'] as const
+export const METRICS = ['close', 'volume', 'sma', 'ema', 'rsi', 'macd', 'pe_ratio', 'pb_ratio', 'roe', 'debt_to_equity', 'revenue_growth', 'dividend_yield', 'target_pct', 'stop_loss_pct', 'max_holding_days', 'unsupported'] as const
 export const FUNDAMENTAL_METRICS = ['pe_ratio', 'pb_ratio', 'roe', 'debt_to_equity', 'revenue_growth', 'dividend_yield'] as const
-export const TECHNICAL_METRICS = ['close', 'volume', 'sma', 'ema', 'rsi'] as const
+export const TECHNICAL_METRICS = ['close', 'volume', 'sma', 'ema', 'rsi', 'macd'] as const
 export const EXIT_METRICS = ['target_pct', 'stop_loss_pct', 'max_holding_days'] as const
 export const OPERATORS = ['<', '<=', '>', '>=', '=='] as const
 export const RULE_TYPES = ['entry', 'exit', 'filter', 'target', 'stop_loss'] as const
@@ -16,8 +16,8 @@ export const RuleSchema = z.object({
   period: z.number().int().min(1).max(1000).nullable().optional(),
   operator: z.enum(OPERATORS),
   value: z.number().finite().nullable(),
-  value_unit: z.string().max(20).nullable().optional(),
-  compare_metric: z.enum(['close', 'sma', 'ema', 'rsi', 'volume']).nullable().optional(),
+  value_unit: z.string().max(40).nullable().optional(),
+  compare_metric: z.enum(['close', 'sma', 'ema', 'rsi', 'macd', 'volume']).nullable().optional(),
   compare_period: z.number().int().min(1).max(1000).nullable().optional(),
   original_text: z.string().min(1).max(1500),
   source_page: z.number().int().min(1).nullable().optional(),
@@ -30,7 +30,7 @@ export type RuleInput = z.infer<typeof RuleSchema>
 export const RulesPayload = z.object({ rules: z.array(RuleSchema).max(60) })
 
 export const metricLabel: Record<Metric, string> = {
-  close: 'Closing price', volume: 'Volume', sma: 'Simple moving average', ema: 'Exponential moving average', rsi: 'RSI',
+  close: 'Closing price', volume: 'Volume', sma: 'Simple moving average', ema: 'Exponential moving average', rsi: 'RSI', macd: 'MACD',
   pe_ratio: 'P/E ratio', pb_ratio: 'P/B ratio', roe: 'Return on equity', debt_to_equity: 'Debt-to-equity', revenue_growth: 'Revenue growth',
   dividend_yield: 'Dividend yield', target_pct: 'Profit target', stop_loss_pct: 'Stop-loss', max_holding_days: 'Maximum holding period', unsupported: 'Unsupported condition',
 }

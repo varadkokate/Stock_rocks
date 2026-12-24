@@ -4,8 +4,6 @@ import { requireAuth } from '../middleware/auth'
 import { HttpError } from '../lib/errors'
 import { ensureStock, getCandles, getFundamentals, isIsoDate, EXCHANGE_RE, SYMBOL_RE } from '../services/marketData'
 import { evaluateRule, isEvaluable, isFundamental, type RuleEvaluation } from '../engine/evaluate'
-import { explainEvaluations } from '../services/openai'
-import { env } from '../env'
 import type { RuleInput } from '../services/rules'
 
 export const analysis = Router()
@@ -43,11 +41,8 @@ analysis.post('/', async (req, res, next) => {
     const evals: (RuleEvaluation & { ruleId: string })[] = evaluable.map((r, i) => ({ ...evaluateRule(r, i, set.candles, idx, fund), ruleId: r.id }))
     const params = rules.filter(r => !isEvaluable(r)).map(r => ({ type: r.rule_type, metric: r.metric, value: r.value, original_text: r.original_text }))
 
-    let explanationSource: 'ai' | 'deterministic' = 'deterministic'
-    const aiMap = b.data.aiExplanations && env().openaiKey
-      ? await explainEvaluations(evals.map(e => ({ id: String(e.index), rule: e.original_text, metric: e.metric, operator: e.operator, required: e.required, actual: e.actual, result: e.result, calculation: e.calculation, dataSource: e.dataSource, asOf: e.dataTimestamp })))
-      : new Map<string, string>()
-    const finalEvals = evals.map(e => { const t = aiMap.get(String(e.index)); if (t) explanationSource = 'ai'; return { ...e, explanation: t ?? e.explanation, explanationSource: t ? 'ai' as const : 'deterministic' as const } })
+    const explanationSource: 'deterministic' = 'deterministic'
+    const finalEvals = evals.map(e => ({ ...e, explanationSource }))
 
     const passed = finalEvals.filter(e => e.result === 'PASS').length, failed = finalEvals.filter(e => e.result === 'FAIL').length, insufficient = finalEvals.length - passed - failed
     const decided = passed + failed

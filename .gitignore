@@ -4,3 +4,8 @@ dist
 .env*.local
 *.zip
 .DS_Store
+__pycache__/
+.pytest_cache/
+.venv-catalyst/
+supabase/.temp/
+*.py[cod]

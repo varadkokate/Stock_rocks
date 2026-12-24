@@ -1,5 +1,5 @@
 import type { Candle, Fundamentals } from '../services/twelvedata'
-import { ema, rsi, sma, type Series } from './indicators'
+import { ema, macd, rsi, sma, type Series } from './indicators'
 import { FUNDAMENTAL_METRICS, TECHNICAL_METRICS, metricLabel, type Operator, type RuleInput } from '../services/rules'
 
 export type EvalOutcome = 'PASS' | 'FAIL' | 'INSUFFICIENT_DATA'
@@ -26,6 +26,7 @@ export function seriesFor(metric: string, period: number | null, candles: Candle
     case 'sma': return period ? sma(closes, period) : null
     case 'ema': return period ? ema(closes, period) : null
     case 'rsi': return rsi(closes, period ?? 14)
+    case 'macd': return macd(closes)
     default: return null
   }
 }

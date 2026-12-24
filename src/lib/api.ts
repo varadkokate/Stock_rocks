@@ -43,6 +43,11 @@ export interface BtMetrics { totalTrades: number; winningTrades: number; losingT
 export interface BtTradeRow { tradeNo: number; entryDate: string; exitDate: string; entryPrice: number; exitPrice: number; targetPrice: number; stopPrice: number; quantity: number; fees: number; pnl: number; returnPct: number; outcome: string; holdDays: number; bothHitSameBar: boolean }
 export interface BacktestResult { jobId: string; stock: { symbol: string; exchange: string; name: string | null }; params: { start: string; end: string; initialCapital: number; targetPct: number; stopPct: number }; metrics: BtMetrics; trades: BtTradeRow[]; equity: { date: string; equity: number }[]; warnings: string[]; usedRules: string[]; skippedRules: string[]; data: { source: string; fetchedAt: string; firstBar: string; lastBar: string; bars: number }; disclaimer: string }
 export interface BacktestRequest { strategyId: string; symbol: string; exchange: string; start: string; end: string; initialCapital: number; positionPct: number; targetPct: number; stopPct: number; maxHoldDays: number | null; commissionPct: number; slippagePct: number; ambiguousBar: 'stop' | 'target' }
+export interface PaperPosition {
+  id: string; status: 'open' | 'closed'; entry_date: string; entry_price: number; quantity: number; entry_fee: number; target_pct: number | null; stop_pct: number | null
+  last_price: number; last_evaluated_at: string; exit_price: number | null; exit_at: string | null; exit_reason: string | null; exit_fee: number | null; pnl: number | null
+  stocks?: { symbol: string; exchange: string; name: string | null }; strategies?: { name: string }
+}
 
 export const api = {
   health: () => call<{ services: Record<string, { configured: boolean; missing: string[] }> }>('/health'),
@@ -58,4 +63,6 @@ export const api = {
   deleteStrategy: (id: string) => call<{ ok: true }>(`/strategies/${id}`, { method: 'DELETE' }),
   analyze: (b: { strategyId: string; symbol: string; exchange: string; start: string; end: string }) => call<AnalysisResult>('/analysis', json('POST', b)),
   backtest: (b: BacktestRequest) => call<BacktestResult>('/backtests', json('POST', b)),
+  paperPositions: () => call<{ positions: PaperPosition[] }>('/paper-trading'),
+  runPaperTrading: (b: { strategyId: string; symbol: string; exchange: string; capital: number; positionPct: number; commissionPct: number; slippagePct: number }) => call<{ action: string; position: PaperPosition | null; stock: { symbol: string; exchange: string }; quote: { price: number | null }; signalDate: string; skippedRules: string[]; simulatedOnly: true }>('/paper-trading/run', json('POST', b)),
 }

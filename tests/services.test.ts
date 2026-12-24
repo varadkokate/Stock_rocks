@@ -5,7 +5,6 @@ import { _resetLimiter, mapStatistics, parseSeries, searchSymbols, setFetcher, s
 import { cacheCovers, findGaps, isIsoDate } from '../server/services/marketData'
 import { extractPdfText } from '../server/services/pdf'
 import { confirmationProblems, normalizeRule, quoteInSource, RuleSchema } from '../server/services/rules'
-import { explanationIsGrounded, extractRules, setOpenAIClient } from '../server/services/openai'
 import { createApp } from '../server/app'
 import type { AddressInfo } from 'node:net'
 
@@ -13,14 +12,14 @@ const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(bod
 const makePdf = (lines: string[]) => new Promise<Buffer>(res => { const d = new PDFDocument(); const b: Buffer[] = []; d.on('data', x => b.push(x)); d.on('end', () => res(Buffer.concat(b))); lines.forEach(l => d.text(l)); d.end() })
 
 beforeEach(() => { process.env.STOCK_API_KEY = 'test-key'; process.env.STOCK_API_RATE_PER_MIN = '8'; resetEnvCache(); _resetLimiter(); setSleeper(async () => {}) })
-afterEach(() => { setOpenAIClient(null) })
+afterEach(() => {})
 
 describe('env validation', () => {
   it('reports missing credentials without throwing; supports new key names', () => {
     const m = missingEnv(loadEnv({} as NodeJS.ProcessEnv))
-    expect(m.supabase).toContain('NEXT_PUBLIC_SUPABASE_URL'); expect(m.openai).toContain('OPENAI_API_KEY'); expect(m.marketData).toContain('STOCK_API_KEY')
+    expect(m.supabase).toContain('NEXT_PUBLIC_SUPABASE_URL'); expect(m.marketData).toContain('STOCK_API_KEY')
     const e = loadEnv({ NEXT_PUBLIC_SUPABASE_URL: 'https://x.supabase.co', NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x', SUPABASE_SECRET_KEY: 'sb_secret_x' } as never)
-    expect(e.supabaseAnonKey).toBe('sb_publishable_x'); expect(e.supabaseServiceKey).toBe('sb_secret_x'); expect(e.openaiModel).toBe('gpt-4.1')
+    expect(e.supabaseAnonKey).toBe('sb_publishable_x'); expect(e.supabaseServiceKey).toBe('sb_secret_x'); expect(e.pythonExecutable).toBe('python')
   })
   it('rejects unsupported provider and bad URLs', () => {
     expect(() => loadEnv({ STOCK_API_PROVIDER: 'other' } as never)).toThrow(); expect(() => loadEnv({ STOCK_API_BASE_URL: 'nope' } as never)).toThrow()
@@ -93,28 +92,9 @@ describe('PDF extraction', () => {
   })
 })
 
-describe('rules + OpenAI extraction', () => {
-  const doc = '[Page 1]\nBuy when RSI(14) is below 30.\nProfit target is 8 percent.\nUse a stop-loss of 4 percent.'
-  const fake = (content: string) => setOpenAIClient({ chat: { completions: { create: async () => ({ choices: [{ message: { content } }] }) } } } as never)
+describe('rule validation', () => {
   const raw = (o: object) => ({ rule_type: 'entry', metric: 'rsi', period: 14, operator: '<', value: 30, value_unit: null, compare_metric: null, compare_period: null, original_text: 'Buy when RSI(14) is below 30.', source_page: 1, confidence: 0.95, ambiguous: false, ambiguity_note: null, ...o })
 
-  it('validates, normalises and grounds rules against the PDF text', async () => {
-    process.env.OPENAI_API_KEY = 'sk-test'; resetEnvCache()
-    fake(JSON.stringify({ rules: [raw({}), raw({ rule_type: 'entry', metric: 'target_pct', period: null, operator: '>', value: 8, original_text: 'Profit target is 8 percent.' }), raw({ original_text: 'Invented sentence not in the document.' }), raw({ metric: 'sma', period: null, value: 100, original_text: 'Buy when RSI(14) is below 30.' }), { bogus: true }] }))
-    const r = await extractRules(doc)
-    expect(r.rules).toHaveLength(4); expect(r.warnings.some(w => /discarded/.test(w))).toBe(true)
-    expect(r.rules[0].ambiguous).toBe(false); expect(r.rules[1].rule_type).toBe('target')
-    expect(r.rules[2].ambiguous).toBe(true); expect(r.rules[2].ambiguity_note).toMatch(/not found verbatim/)
-    expect(r.rules[3].ambiguous).toBe(true); expect(r.rules[3].ambiguity_note).toMatch(/period/)
-  })
-  it('invalid JSON from the model -> OPENAI_BAD_JSON; missing key -> NOT_CONFIGURED', async () => {
-    process.env.OPENAI_API_KEY = 'sk-test'; resetEnvCache(); fake('not json')
-    await expect(extractRules(doc)).rejects.toMatchObject({ code: 'OPENAI_BAD_JSON' })
-    setOpenAIClient({ chat: { completions: { create: async () => { throw Object.assign(new Error('x'), { status: 429 }) } } } } as never)
-    await expect(extractRules(doc)).rejects.toMatchObject({ code: 'OPENAI_RATE_LIMIT' })
-    setOpenAIClient(null); delete process.env.OPENAI_API_KEY; resetEnvCache()
-    await expect(extractRules(doc)).rejects.toMatchObject({ code: 'NOT_CONFIGURED' })
-  })
   it('confirmation gate: unsupported / unacknowledged ambiguous rules block confirmation', () => {
     const ok = RuleSchema.parse(raw({}))
     expect(confirmationProblems([normalizeRule(ok)])).toEqual([])
@@ -125,16 +105,11 @@ describe('rules + OpenAI extraction', () => {
     expect(confirmationProblems([])[0]).toMatch(/At least one/)
   })
   it('quote grounding ignores whitespace/punctuation differences', () => { expect(quoteInSource('RSI (14)  is below 30', 'Buy when RSI (14) is\nbelow 30.')).toBe(true) })
-  it('AI explanations containing invented numbers are rejected', () => {
-    const f = { id: '0', rule: 'RSI below 30', metric: 'rsi', operator: '<', required: 30, actual: 24.5, result: 'PASS', calculation: 'RSI(14) = 24.5000', dataSource: 'Twelve Data', asOf: '2024-05-02T00:00:00Z' }
-    expect(explanationIsGrounded('RSI was 24.5 which is below 30, so it passed.', f)).toBe(true)
-    expect(explanationIsGrounded('RSI was 24.5 and the price will reach 150 soon.', f)).toBe(false)
-  })
 })
 
 describe('HTTP API error handling', () => {
   it('health is public; protected routes reject missing/invalid auth; unknown routes 404', async () => {
-    for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'OPENAI_API_KEY']) delete process.env[k]
+    for (const k of ['NEXT_PUBLIC_SUPABASE_URL', 'NEXT_PUBLIC_SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) delete process.env[k]
     resetEnvCache()
     const srv = createApp().listen(0); const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
     try {

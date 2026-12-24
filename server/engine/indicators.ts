@@ -39,3 +39,9 @@ export function rsi(closes: number[], n = 14): Series {
   }
   return out
 }
+
+/** MACD line (12-period EMA minus 26-period EMA). */
+export function macd(closes: number[], fast = 12, slow = 26): Series {
+  const a = ema(closes, fast), b = ema(closes, slow)
+  return closes.map((_, i) => a[i] === null || b[i] === null ? null : a[i]! - b[i]!)
+}

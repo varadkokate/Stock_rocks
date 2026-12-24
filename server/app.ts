@@ -11,6 +11,7 @@ import { stocks } from './routes/stocks'
 import { strategies } from './routes/strategies'
 import { analysis } from './routes/analysis'
 import { backtests } from './routes/backtests'
+import { paperTrading } from './routes/paperTrading'
 
 export function createApp() {
   const app = express()
@@ -24,6 +25,7 @@ export function createApp() {
   app.use('/api/strategies', strategies)
   app.use('/api/analysis', analysis)
   app.use('/api/backtests', backtests)
+  app.use('/api/paper-trading', paperTrading)
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'NOT_FOUND', 'Unknown API route.')))
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } })

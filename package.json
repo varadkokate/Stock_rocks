@@ -4,7 +4,8 @@
     "description": "",
     "type": "module",
     "scripts": {
-        "dev": "concurrently -n web,api -c cyan,magenta \"vite\" \"npm:api\"",
+        "dev": "concurrently -n web,api,python -c cyan,magenta,yellow \"vite\" \"npm:api\" \"npm:python-model\"",
+        "python-model": "node scripts/start-catalyst.mjs",
         "api": "tsx watch --env-file=.env.local server/index.ts",
         "build": "tsc --noEmit && tsc -p tsconfig.server.json && vite build",
         "start": "tsx --env-file=.env.local server/index.ts",
@@ -24,7 +25,6 @@
         "helmet": "^8.0.0",
         "lucide-react": "^0.451.0",
         "multer": "^1.4.5-lts.1",
-        "openai": "^4.67.3",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
         "react-router-dom": "^6.26.2",

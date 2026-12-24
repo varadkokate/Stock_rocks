@@ -4,8 +4,8 @@ import { z } from 'zod'
 import { requireAuth } from '../middleware/auth'
 import { HttpError } from '../lib/errors'
 import { adminClient } from '../lib/supabase'
-import { assertPdf, extractPdfText, MAX_PDF_BYTES } from '../services/pdf'
-import { extractRules } from '../services/openai'
+import { assertPdf, MAX_PDF_BYTES } from '../services/pdf'
+import { extractRulesWithPython } from '../services/pythonExtractor'
 import { RuleSchema, confirmationProblems, normalizeRule } from '../services/rules'
 
 export const strategies = Router()
@@ -93,7 +93,7 @@ strategies.post('/:id/duplicate', async (req, res, next) => {
   } catch (e) { next(e) }
 })
 
-/** Reads the stored PDF, extracts its text, asks the configured AI provider for structured rules, and stores them UNCONFIRMED for user review. */
+/** Reads the stored PDF, extracts candidates with local Python NLP, and stores them UNCONFIRMED for user review. */
 strategies.post('/:id/extract', async (req, res, next) => {
   const db = req.db!
   try {
@@ -103,17 +103,16 @@ strategies.post('/:id/extract', async (req, res, next) => {
     await db.from('strategies').update({ status: 'extracting', extraction_error: null }).eq('id', s.id)
     const dl = await db.storage.from('strategy-pdfs').download(s.pdf_path)
     if (dl.error || !dl.data) throw new HttpError(500, 'STORAGE_ERROR', `Could not read the stored PDF: ${dl.error?.message}`)
-    const pdf = await extractPdfText(Buffer.from(await dl.data.arrayBuffer()))
-    const result = await extractRules(pdf.text)
+    const result = await extractRulesWithPython(Buffer.from(await dl.data.arrayBuffer()))
     await db.from('extracted_rules').delete().eq('strategy_id', s.id)
     if (result.rules.length) {
       const rows = result.rules.map((r, i) => ({ strategy_id: s.id, user_id: req.user!.id, position: i, rule_type: r.rule_type, metric: r.metric, period: r.period, operator: r.operator, value: r.value, value_unit: r.value_unit ?? null, compare_metric: r.compare_metric, compare_period: r.compare_period, original_text: r.original_text, source_page: r.source_page ?? null, confidence: r.confidence, ambiguous: r.ambiguous, ambiguity_note: r.ambiguity_note ?? null, confirmed: false }))
       const { error } = await db.from('extracted_rules').insert(rows)
       if (error) throw new HttpError(500, 'DB_ERROR', error.message)
     }
-    await db.from('strategies').update({ status: 'needs_review', page_count: pdf.pageCount, extraction_model: result.model }).eq('id', s.id)
+    await db.from('strategies').update({ status: 'needs_review', page_count: result.pageCount, extraction_model: result.model }).eq('id', s.id)
     const { data: out } = await db.from('extracted_rules').select('*').eq('strategy_id', s.id).order('position')
-    res.json({ rules: out ?? [], pageCount: pdf.pageCount, warnings: result.warnings, model: result.model })
+    res.json({ rules: out ?? [], pageCount: result.pageCount, warnings: result.warnings, model: result.model })
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : 'Extraction failed.'
     await db.from('strategies').update({ status: 'failed', extraction_error: msg }).eq('id', req.params.id)

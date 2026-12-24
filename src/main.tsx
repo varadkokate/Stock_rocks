@@ -15,6 +15,7 @@ import PerformanceAnalytics from './pages/PerformanceAnalytics'
 import TradeHistory from './pages/TradeHistory'
 import Reports from './pages/Reports'
 import Settings from './pages/Settings'
+import PaperTrading from './pages/PaperTrading'
 import { AuthPage, ResetPassword, SetupRequired } from './pages/Auth'
 
 function Gate() {
@@ -34,6 +35,7 @@ function Gate() {
             <Route path="stocks" element={<StockScreener />} />
             <Route path="analysis" element={<StockAnalysis />} />
             <Route path="backtest" element={<Backtesting />} />
+            <Route path="paper-trading" element={<PaperTrading />} />
             <Route path="analytics" element={<PerformanceAnalytics />} />
             <Route path="trades" element={<TradeHistory />} />
             <Route path="reports" element={<Reports />} />

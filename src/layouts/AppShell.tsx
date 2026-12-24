@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   BarChart3, Bell, BookOpen, CandlestickChart, ChevronsLeft, ChevronsRight, FileText, FlaskConical, FolderKanban, HelpCircle, History,
-  LayoutDashboard, LineChart, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, Upload, User, X, Radar,
+  LayoutDashboard, LineChart, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, Upload, User, X, Radar, Activity,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
@@ -20,6 +20,7 @@ export const nav = [
   { to: '/stocks', label: 'Stock Screener', icon: Radar },
   { to: '/analysis', label: 'Stock Analysis', icon: CandlestickChart },
   { to: '/backtest', label: 'Backtesting', icon: FlaskConical },
+  { to: '/paper-trading', label: 'Paper Trading', icon: Activity },
   { to: '/analytics', label: 'Performance Analytics', demo: true, icon: BarChart3 },
   { to: '/trades', label: 'Trade History', demo: true, icon: History },
   { to: '/reports', label: 'Reports', demo: true, icon: FileText },

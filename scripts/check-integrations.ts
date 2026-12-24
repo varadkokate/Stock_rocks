@@ -1,13 +1,11 @@
 /**
  * Live integration check. Run AFTER filling .env.local and applying the migrations:
  *   npm run check:integrations
- * Uses real credentials: creates two temporary users, exercises RLS + storage isolation, calls OpenAI and Twelve Data
- * (a handful of API credits), then deletes everything it created.
+ * Uses real credentials: creates two temporary users, exercises RLS + storage isolation, checks local Catalyst Core and Twelve Data.
  */
 import { createClient } from '@supabase/supabase-js'
 import { env, missingEnv } from '../server/env'
 import { adminClient, anonClient, userClient } from '../server/lib/supabase'
-import { extractRules } from '../server/services/openai'
 import { probeCoverage, searchSymbols, timeSeries } from '../server/services/twelvedata'
 import { ensureStock, getCandles } from '../server/services/marketData'
 import { runBacktest } from '../server/engine/backtest'
@@ -56,10 +54,8 @@ if (!m.supabase.length) {
   }
 } else console.log('\n(Supabase checks skipped)')
 
-if (!m.openai.length) {
-  console.log('\n== OpenAI ==')
-  await step(`rule extraction (${e.openaiModel})`, async () => { const r = await extractRules('[Page 1]\nBuy when the 14-day RSI is below 30.\nExit with a profit target of 8 percent.\nUse a stop-loss of 4 percent.'); if (!r.rules.length) throw new Error('no rules extracted'); r.rules.forEach(x => RuleSchema.parse(normalizeRule(x))); return `${r.rules.length} rules: ${r.rules.map(x => `${x.metric}${x.operator}${x.value}`).join(', ')}` })
-}
+console.log('\n== Catalyst Core ==')
+await step('Python pretrained extractor health', async () => { const r = await fetch(`${e.pythonModelUrl}/health`); if (!r.ok) throw new Error(`HTTP ${r.status}`); const body = await r.json() as { extractor_model: string }; return body.extractor_model })
 
 if (!m.marketData.length) {
   console.log('\n== Twelve Data ==')
