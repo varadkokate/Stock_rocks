@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  BarChart3, Bell, BookOpen, CandlestickChart, ChevronsLeft, ChevronsRight, FileText, FlaskConical, FolderKanban, HelpCircle, History,
-  LayoutDashboard, LineChart, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, Upload, User, X, Radar, Activity,
+  BarChart3, Bell, BookOpen, CandlestickChart, ChevronsLeft, ChevronsRight, ChevronDown, FileText, FlaskConical, FolderKanban, HelpCircle, History,
+  LayoutDashboard, LineChart, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, Upload, User, X, Radar, Activity, Clock3,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
@@ -14,17 +14,20 @@ import { Particles } from '../components/Particles'
 import { cn } from '../lib/utils'
 
 export const nav = [
-  { to: '/', label: 'Overview', demo: true, icon: LayoutDashboard },
   { to: '/upload', label: 'Upload Strategy', icon: Upload },
   { to: '/strategies', label: 'My Strategies', icon: FolderKanban },
+  { to: '/backtest', label: 'Backtesting', icon: FlaskConical },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+]
+
+const comingSoon = [
+  { to: '/', label: 'Overview', icon: LayoutDashboard },
   { to: '/stocks', label: 'Stock Screener', icon: Radar },
   { to: '/analysis', label: 'Stock Analysis', icon: CandlestickChart },
-  { to: '/backtest', label: 'Backtesting', icon: FlaskConical },
   { to: '/paper-trading', label: 'Paper Trading', icon: Activity },
-  { to: '/analytics', label: 'Performance Analytics', demo: true, icon: BarChart3 },
-  { to: '/trades', label: 'Trade History', demo: true, icon: History },
-  { to: '/reports', label: 'Reports', demo: true, icon: FileText },
-  { to: '/settings', label: 'Settings', icon: SettingsIcon },
+  { to: '/analytics', label: 'Performance Analytics', icon: BarChart3 },
+  { to: '/trades', label: 'Trade History', icon: History },
+  { to: '/reports', label: 'Reports', icon: FileText },
 ]
 
 export function Logo({ small }: { small?: boolean }) {
@@ -40,12 +43,17 @@ export function Logo({ small }: { small?: boolean }) {
 
 function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { settings } = useApp()
-  const { user } = useAuth()
+  const { pathname } = useLocation()
+  const [comingOpen, setComingOpen] = useState(comingSoon.some(item => item.to === pathname))
+  const comingActive = comingSoon.some(item => item.to === pathname)
+  useEffect(() => {
+    if (comingActive) setComingOpen(true)
+  }, [comingActive])
   return (
     <>
       <div className={cn('flex h-16 items-center border-b border-line px-4', collapsed && 'justify-center px-0')}><Logo small={collapsed} /></div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Primary">
-        {nav.map(n => {
+        {nav.slice(0, 3).map(n => {
           const link = (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={onNavigate}
               className={({ isActive }) => cn('group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition', collapsed && 'justify-center px-0', isActive ? 'text-white' : 'text-mute hover:bg-elev/60 hover:text-ink')}>
@@ -60,6 +68,30 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
             </NavLink>
           )
           return collapsed ? <Tooltip key={n.to} text={n.label}><div className="w-full">{link}</div></Tooltip> : link
+        })}
+        <div className="relative">
+          <button type="button" aria-expanded={comingOpen} aria-controls={`coming-soon-${collapsed ? 'collapsed' : 'expanded'}`} aria-label="Coming Soon menu" onClick={() => setComingOpen(open => !open)}
+            className={cn('group relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition', collapsed && 'justify-center px-0', comingActive ? 'text-white' : 'text-mute hover:bg-elev/60 hover:text-ink')}>
+            {comingActive && <motion.span layoutId={`nav-active-${collapsed}`} className="absolute inset-0 rounded-lg bg-gradient-to-r from-brand/90 to-brand/40 shadow-glow" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
+            <Clock3 size={18} className="relative shrink-0" />
+            {!collapsed && <><span className="relative truncate">Coming Soon</span><span className="relative ml-auto rounded bg-brand/15 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-brand">7</span><ChevronDown size={14} className={cn('relative transition-transform', comingOpen && 'rotate-180')} /></>}
+          </button>
+          {comingOpen && <div id={`coming-soon-${collapsed ? 'collapsed' : 'expanded'}`} className={cn('mt-1 space-y-1', collapsed ? 'absolute left-full top-0 z-50 ml-2 w-56 rounded-xl border border-line bg-panel p-2 shadow-xl' : 'ml-3 border-l border-line pl-2')}>
+            {comingSoon.map(item => {
+              const ItemIcon = item.icon
+              return <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={() => { setComingOpen(false); onNavigate?.() }}
+                className={({ isActive }) => cn('flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition', isActive ? 'bg-brand/15 text-ink' : 'text-mute hover:bg-elev/60 hover:text-ink')}>
+                <ItemIcon size={15} className="shrink-0" /><span className="min-w-0 flex-1 truncate">{item.label}</span><span className="rounded bg-elev px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide text-mute">Soon</span>
+              </NavLink>
+            })}
+          </div>}
+        </div>
+        {nav.slice(3).map(n => {
+          const Icon = n.icon
+          return <NavLink key={n.to} to={n.to} onClick={onNavigate}
+            className={({ isActive }) => cn('group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold transition', collapsed && 'justify-center px-0', isActive ? 'text-white' : 'text-mute hover:bg-elev/60 hover:text-ink')}>
+            {({ isActive }) => <>{isActive && <motion.span layoutId={`nav-active-${collapsed}`} className="absolute inset-0 rounded-lg bg-gradient-to-r from-brand/90 to-brand/40 shadow-glow" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}<Icon size={18} className="relative shrink-0" />{!collapsed && <span className="relative truncate">{n.label}</span>}</>}
+          </NavLink>
         })}
       </nav>
       <div className={cn('border-t border-line p-3', collapsed && 'flex justify-center')}>
