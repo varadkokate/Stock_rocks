@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Area, AreaChart, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
-import { CandlestickChart, Clock, Database, Search, SearchX, Star } from 'lucide-react'
+import { Area, Bar, ComposedChart, Line, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
+import { Search, Star } from 'lucide-react'
 import { useApp, type LiveStock } from '../context/AppContext'
 import { api, ApiError, type Candle, type SymbolHit } from '../lib/api'
-import { Badge, Card, CardHeader, ChartSkeleton, ChartTooltip, Delta, EmptyState, ErrorState, MetricCard, PageHeader, Segmented } from '../components/ui/primitives'
+import { Alert, ChartSkeleton, Choice, EmptyState, ErrorState, Figures, MetricCard, PageHeader, RowsSkeleton, Section, Segmented } from '../components/ui/primitives'
+import { ChartTooltip, color, grid, margin, xAxis, yAxis } from '../components/charts'
 import { cn, fmtDate, iso } from '../lib/utils'
 import { useAuth } from '../context/AuthContext'
 
@@ -57,57 +58,57 @@ export default function StockScreener() {
     return { last, first, change: ((last.close - first.close) / first.close) * 100, hi: Math.max(...c.map(x => x.high)), lo: Math.min(...c.map(x => x.low)), vol: c.filter(x => x.volume).reduce((a, x) => a + (x.volume ?? 0), 0) / Math.max(1, c.filter(x => x.volume).length) }
   }, [data])
 
-  return (
-    <div className="space-y-6">
-      <PageHeader title="Stock Search" sub="Search any listed symbol covered by your market-data plan, select it, and inspect real historical prices." actions={<Badge tone="cyan"><Database size={11} />Twelve Data</Badge>} />
-      <Card glow className="!overflow-visible">
-        <div className="relative"><Search size={20} className="absolute left-4 top-1/2 -translate-y-1/2 text-brand" /><input className="input !py-3.5 !pl-12 !text-base" placeholder="Search by company name or ticker — e.g. “Reliance” or “TCS”" value={q} onChange={e => setQ(e.target.value)} aria-label="Search stocks" /></div>
-        {recent.length > 0 && <div className="mt-4"><div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-mute"><Clock size={12} />Recently selected</div><div className="flex flex-wrap gap-2">{recent.map(s => <button key={key(s)} onClick={() => choose(s)} className="rounded-md border border-line bg-elev/40 px-3 py-1 text-xs font-semibold hover:border-brand/50">{key(s)}</button>)}</div></div>}
-      </Card>
+  const day = (d: string) => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: range === '5Y' ? '2-digit' : undefined })
+  const star = (h: LiveStock) => <button type="button" onClick={() => toggleWatch(h)} aria-label={isWatched(h) ? `Remove ${h.symbol} from watchlist` : `Add ${h.symbol} to watchlist`} aria-pressed={isWatched(h)} className={cn('btn-icon !h-8 !w-8', isWatched(h) && '!text-brand')}><Star size={15} fill={isWatched(h) ? 'currentColor' : 'none'} strokeWidth={1.6} /></button>
 
-      {err && <ErrorState title="Search failed" body={err} />}
-      {busy && <ChartSkeleton h={90} />}
-      {!busy && searched && !err && hits.length === 0 && <EmptyState icon={<SearchX size={26} />} title="No matches" body={`Nothing found for “${q}”. Check the spelling or try the ticker symbol.`} />}
-      {hits.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {hits.map(h => (
-            <div key={key(h)} className={cn('surface flex items-center justify-between gap-3 p-4 transition', selected && key(selected) === key(h) ? 'border-brand' : 'hover:border-brand/40')}>
-              <div className="min-w-0"><span className="num rounded bg-elev px-1.5 py-0.5 text-[11px] font-semibold text-brand">{h.exchange}:{h.symbol}</span><div className="mt-1.5 truncate font-semibold">{h.name}</div><div className="truncate text-xs text-mute">{[h.country, h.instrument_type, h.currency].filter(Boolean).join(' · ')}</div></div>
-              <div className="flex shrink-0 items-center gap-1"><button onClick={() => toggleWatch(h)} aria-label="Toggle watchlist" className={cn('rounded-md p-1.5 hover:bg-elev', isWatched(h) ? 'text-warn' : 'text-mute')}><Star size={16} fill={isWatched(h) ? 'currentColor' : 'none'} /></button><button className="btn-ghost !px-3 !py-1.5 !text-xs" onClick={() => choose(h)}>Select</button></div>
-            </div>
-          ))}
-        </div>
+  return (
+    <div>
+      <PageHeader title="Stock Search" sub="Find a listed stock, look at its past prices, then use it in an analysis or a backtest." />
+      <div className="relative"><Search size={18} className="absolute left-0 top-1/2 -translate-y-1/2 text-faint" /><input className="h-12 w-full border-b border-faint bg-transparent pl-8 text-lg outline-none transition-colors duration-150 placeholder:text-mute focus:border-brand" placeholder="Company name or ticker" value={q} onChange={e => setQ(e.target.value)} aria-label="Search stocks" /></div>
+      {(recent.length > 0 || watch.length > 0) && !q && (
+        <dl className="mt-5 space-y-3 text-[13px]">
+          {recent.length > 0 && <div className="flex flex-wrap items-center gap-2"><dt className="w-20 text-mute">Recent</dt>{recent.map(s => <dd key={key(s)}><Choice on={!!selected && key(selected) === key(s)} onClick={() => choose(s)}><span className="num">{key(s)}</span></Choice></dd>)}</div>}
+          {watch.length > 0 && <div className="flex flex-wrap items-center gap-2"><dt className="w-20 text-mute">Watchlist</dt>{watch.map(s => <dd key={key(s)}><Choice on={!!selected && key(selected) === key(s)} onClick={() => choose(s)}><span className="num">{key(s)}</span></Choice></dd>)}</div>}
+        </dl>
       )}
-      {watch.length > 0 && !q && <Card><CardHeader title="Watchlist" /><div className="flex flex-wrap gap-2">{watch.map(s => <button key={key(s)} onClick={() => choose(s)} className="flex items-center gap-1.5 rounded-md border border-line bg-elev/40 px-3 py-1.5 text-xs font-semibold hover:border-brand/50"><Star size={11} className="text-warn" fill="currentColor" />{key(s)}<span className="text-mute">{s.name}</span></button>)}</div></Card>}
+      {err && <div className="mt-6"><ErrorState title="Search failed" body={err} /></div>}
+      {busy && <RowsSkeleton rows={3} />}
+      {!busy && searched && !err && hits.length === 0 && <p className="mt-6 text-sm text-mute">Nothing found for “{q}”. Check the spelling, or try the ticker.</p>}
+      {hits.length > 0 && !busy && (
+        <ul className="mt-2">{hits.map(h => (
+          <li key={key(h)} className="flex items-center gap-4 border-b border-line py-3">
+            <span className="num w-28 shrink-0 text-[13px]">{key(h)}</span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{h.name}</span><span className="block truncate text-[13px] text-mute">{[h.country, h.instrument_type, h.currency].filter(Boolean).join(', ')}</span></span>
+            {star(h)}<button className="btn-ghost btn-sm" onClick={() => choose(h)}>Select</button>
+          </li>
+        ))}</ul>
+      )}
 
       {selected ? (
-        <Card>
+        <section className="mt-12 border-t-2 border-ink pt-5" aria-label="Selected stock">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div><span className="rounded-md bg-brand/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand">Selected stock</span><h2 className="mt-2 text-2xl font-semibold">{selected.name ?? selected.symbol}</h2><div className="num mt-1 text-sm font-semibold text-mute">{key(selected)}{data?.stock.currency ? ` · ${data.stock.currency}` : ''}</div></div>
-            <button className="btn-primary" onClick={() => nav('/analysis')}><CandlestickChart size={15} />Analyze with a strategy</button>
+            <div><h2 className="text-[22px] font-semibold leading-tight tracking-[-0.018em]">{selected.name ?? selected.symbol}</h2><p className="mt-1.5 flex items-center gap-2 text-sm text-mute"><span className="num">{key(selected)}</span>{data?.stock.currency && <span>in {data.stock.currency}</span>}{star(selected)}</p></div>
+            <button className="btn-primary" onClick={() => nav('/analysis')}>Analyze with a strategy</button>
           </div>
-          <div className="mt-5 flex items-center justify-between"><span className="text-sm font-semibold">Daily closing price <span className="font-normal text-mute">· completed days only</span></span><Segmented options={['1M', '3M', '6M', '1Y', '5Y'] as const} value={range} onChange={setRange} size="sm" /></div>
-          {dLoading ? <div className="mt-3"><ChartSkeleton h={320} /></div> : dErr ? <div className="mt-3"><ErrorState title="Price data unavailable" body={dErr} /></div> : data && stats ? (<>
-            <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
-              <MetricCard label="Last close" value={stats.last.close.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sub={fmtDate(stats.last.date)} />
-              <MetricCard label={`Change (${range})`} value={`${stats.change >= 0 ? '+' : ''}${stats.change.toFixed(2)}%`} tone={stats.change >= 0 ? 'up' : 'down'} />
-              <MetricCard label="Period high / low" value={`${stats.hi.toFixed(2)} / ${stats.lo.toFixed(2)}`} />
-              <MetricCard label="Avg volume" value={Math.round(stats.vol).toLocaleString('en-IN')} />
-            </div>
-            <div className="mt-4 h-[320px]"><ResponsiveContainer><ComposedChart data={data.candles} margin={{ left: 0, right: 8, top: 8 }}>
-              <defs><linearGradient id="px" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--cyan))" stopOpacity={0.22} /><stop offset="100%" stopColor="rgb(var(--cyan))" stopOpacity={0} /></linearGradient></defs>
-              {settings.showGrid && <CartesianGrid stroke="rgb(var(--line))" fill="rgb(var(--panel))" fillOpacity={0.6} vertical={false} />}
-              <XAxis dataKey="date" tickFormatter={d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: range === '5Y' ? '2-digit' : undefined })} tick={{ fill: 'rgb(var(--mute))', fontSize: 11 }} axisLine={{ stroke: 'rgb(var(--line))' }} tickLine={false} minTickGap={40} />
-              <YAxis yAxisId="p" domain={['auto', 'auto']} tick={{ fill: 'rgb(var(--mute))', fontSize: 11 }} axisLine={false} tickLine={false} width={60} tickFormatter={v => Math.round(v).toLocaleString('en-IN')} />
-              <YAxis yAxisId="v" orientation="right" hide domain={[0, (m: number) => m * 4]} />
-              <RTooltip content={<ChartTooltip fmt={(v, n) => n === 'Volume' ? Math.round(v).toLocaleString('en-IN') : v.toFixed(2)} />} />
-              {settings.showVolume && <Bar yAxisId="v" dataKey="volume" name="Volume" fill="rgb(var(--brand))" fillOpacity={0.25} />}
-              {settings.chartType === 'Area' ? <Area yAxisId="p" dataKey="close" name="Close" stroke="rgb(var(--cyan))" strokeWidth={1.75} fill="url(#px)" dot={false} isAnimationActive={data.candles.length < 800} /> : <Line yAxisId="p" dataKey="close" name="Close" stroke="rgb(var(--cyan))" strokeWidth={2} dot={false} isAnimationActive={data.candles.length < 800} />}
+          {dLoading ? <div className="mt-6"><ChartSkeleton h={420} /></div> : dErr ? <div className="mt-6"><ErrorState title="Price data unavailable" body={dErr} /></div> : data && stats ? (<>
+            <Figures className="mt-6 grid-cols-2 md:grid-cols-4">
+              <MetricCard large label="Last close" value={stats.last.close.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sub={fmtDate(stats.last.date)} />
+              <MetricCard large label="Change" value={`${stats.change >= 0 ? '+' : '−'}${Math.abs(stats.change).toFixed(2)}%`} tone={stats.change >= 0 ? 'up' : 'down'} sub={`over ${range}`} />
+              <MetricCard large label="Period high" value={stats.hi.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sub={`low ${stats.lo.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`} />
+              <MetricCard large label="Average volume" value={Math.round(stats.vol).toLocaleString('en-IN')} sub="shares a day" />
+            </Figures>
+            <div className="mb-3 mt-8 flex flex-wrap items-baseline justify-between gap-3"><h3 className="text-sm font-medium">Daily close <span className="ml-2 font-normal text-mute">Completed days only</span></h3><Segmented options={['1M', '3M', '6M', '1Y', '5Y'] as const} value={range} onChange={setRange} /></div>
+            <div className="h-[320px]"><ResponsiveContainer><ComposedChart data={data.candles} margin={margin}>
+              {settings.showGrid && grid}<XAxis dataKey="date" tickFormatter={day} {...xAxis} minTickGap={44} />
+              <YAxis yAxisId="p" domain={['auto', 'auto']} {...yAxis} width={52} tickFormatter={v => Math.round(v).toLocaleString('en-IN')} /><YAxis yAxisId="v" orientation="right" hide domain={[0, (m: number) => m * 4]} />
+              <RTooltip content={<ChartTooltip head={d => fmtDate(d)} fmt={(v, n) => n === 'Volume' ? Math.round(v).toLocaleString('en-IN') : v.toFixed(2)} />} />
+              {settings.showVolume && <Bar yAxisId="v" dataKey="volume" name="Volume" fill={color.quiet} fillOpacity={0.4} isAnimationActive={false} />}
+              {settings.chartType === 'Area' ? <Area yAxisId="p" type="linear" dataKey="close" name="Close" stroke={color.line} strokeWidth={1.75} fill={color.line} fillOpacity={0.08} dot={false} isAnimationActive={false} /> : <Line yAxisId="p" type="linear" dataKey="close" name="Close" stroke={color.line} strokeWidth={1.75} dot={false} isAnimationActive={false} />}
             </ComposedChart></ResponsiveContainer></div>
-            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute"><span>Source: <b className="text-ink">{data.source}</b></span><span>Data retrieved: <b className="num text-ink">{new Date(data.fetchedAt).toLocaleString()}</b></span><span>{data.candles.length} daily bars{data.fromCache ? ' (served from cache)' : ''}</span>{data.gaps.length > 0 && <span className="text-warn">{data.gaps.length} gap(s) in history</span>}</p>
-          </>) : <div className="mt-3"><EmptyState title="No price data" body="No bars were returned for this period." /></div>}
-        </Card>
-      ) : <EmptyState icon={<Search size={26} />} title="No stock selected" body="Search above and press Select to inspect prices and use the stock in analysis and backtests." />}
+            <p className="t-note mt-4">Prices from {data.source}, retrieved <span className="num">{new Date(data.fetchedAt).toLocaleString('en-IN')}</span>. <span className="num">{data.candles.length}</span> daily bars{data.fromCache ? ', from saved data' : ''}.</p>
+            {data.gaps.length > 0 && <div className="mt-3"><Alert tone="warn">{data.gaps.length} gap(s) in the price history</Alert></div>}
+          </>) : <div className="mt-6"><EmptyState title="No price data" body="No prices were returned for this period." /></div>}
+        </section>
+      ) : !q && <div className="mt-10"><EmptyState title="No stock selected" body="Search above and press Select. The stock then appears here and in your tests." /></div>}
     </div>
   )
 }

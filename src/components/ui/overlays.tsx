@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useApp } from '../../context/AppContext'
 import { cn } from '../../lib/utils'
 
@@ -14,21 +14,38 @@ function useEsc(open: boolean, onClose: () => void) {
   }, [open, onClose])
 }
 
+/** Keeps Tab inside the dialog, and gives focus back to where it was when the dialog closes. */
+function useFocusTrap(open: boolean) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const before = document.activeElement as HTMLElement | null
+    const items = () => [...(ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])') ?? [])]
+    if (!ref.current?.contains(before)) ref.current?.focus()
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !ref.current?.contains(document.activeElement)) return
+      const l = items(), at = document.activeElement
+      if (e.shiftKey && (at === l[0] || at === ref.current)) { e.preventDefault(); l.at(-1)?.focus() } else if (!e.shiftKey && at === l.at(-1)) { e.preventDefault(); l[0]?.focus() }
+    }
+    document.addEventListener('keydown', k)
+    return () => { document.removeEventListener('keydown', k); before?.focus?.() }
+  }, [open])
+  return ref
+}
+
 export function Modal({ open, onClose, title, children, footer, width = 'max-w-lg' }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; width?: string }) {
   useEsc(open, onClose)
+  const ref = useFocusTrap(open)
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100] !m-0 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
-          <motion.div className="absolute inset-0 bg-black/65" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.2 }}
-            className={cn('surface !shadow-pop relative max-h-[88vh] w-full overflow-y-auto bg-card', width)}>
-            <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <h3 className="text-base font-semibold">{title}</h3>
-              <button onClick={onClose} className="rounded-md p-1 text-mute hover:bg-elev hover:text-ink" aria-label="Close"><X size={18} /></button>
-            </div>
-            <div className="p-5">{children}</div>
-            {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        <div className="fixed inset-0 z-[100] !m-0 flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title}>
+          <motion.div className="absolute inset-0 bg-scrim/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} onClick={onClose} />
+          <motion.div ref={ref} tabIndex={-1} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}
+            className={cn('relative flex max-h-[92vh] w-full flex-col rounded-t-lg bg-card shadow-pop outline-none sm:max-h-[88vh] sm:rounded-lg', width)}>
+            <div className="flex items-center justify-between gap-4 border-b border-line py-3 pl-6 pr-3"><h2 className="t-section min-w-0 truncate">{title}</h2><button onClick={onClose} className="btn-icon" aria-label="Close"><X size={17} /></button></div>
+            <div className="overflow-y-auto px-6 py-5">{children}</div>
+            {footer && <div className="flex flex-wrap justify-end gap-2.5 border-t border-line px-6 py-3.5">{footer}</div>}
           </motion.div>
         </div>
       )}
@@ -40,28 +57,23 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, body, confirmLa
   return (
     <Modal open={open} onClose={onClose} title={title} width="max-w-md"
       footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className={danger ? 'btn-danger' : 'btn-primary'} onClick={() => { onConfirm(); onClose() }}>{confirmLabel}</button></>}>
-      <div className="flex gap-3">
-        <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-full', danger ? 'bg-down/15 text-down' : 'bg-brand/15 text-brand')}><AlertTriangle size={18} /></div>
-        <p className="text-sm text-mute">{body}</p>
-      </div>
+      <p className="text-sm leading-relaxed text-mute">{body}</p>
     </Modal>
   )
 }
 
 export function Drawer({ open, onClose, title, subtitle, children, width = 'max-w-md' }: { open: boolean; onClose: () => void; title: string; subtitle?: ReactNode; children: ReactNode; width?: string }) {
   useEsc(open, onClose)
+  const ref = useFocusTrap(open)
   return (
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-[90] !m-0" role="dialog" aria-modal="true" aria-label={title}>
-          <motion.div className="absolute inset-0 bg-black/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 320, damping: 36 }}
-            className={cn('absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-panel shadow-pop', width)}>
-            <div className="flex items-start justify-between border-b border-line px-5 py-4">
-              <div><h3 className="text-base font-semibold">{title}</h3>{subtitle && <div className="mt-1 text-xs text-mute">{subtitle}</div>}</div>
-              <button onClick={onClose} className="rounded-md p-1 text-mute hover:bg-elev hover:text-ink" aria-label="Close panel"><X size={18} /></button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5">{children}</div>
+          <motion.div className="absolute inset-0 bg-scrim/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} onClick={onClose} />
+          <motion.aside ref={ref} tabIndex={-1} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ duration: 0.22, ease: [0.2, 0.7, 0.2, 1] }}
+            className={cn('absolute right-0 top-0 flex h-full w-full flex-col bg-card shadow-pop outline-none', width)}>
+            <div className="flex items-start justify-between gap-4 border-b border-line py-4 pl-6 pr-3"><div className="min-w-0"><h2 className="t-section">{title}</h2>{subtitle && <div className="t-note mt-0.5">{subtitle}</div>}</div><button onClick={onClose} className="btn-icon -mt-1" aria-label="Close panel"><X size={17} /></button></div>
+            <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
           </motion.aside>
         </div>
       )}
@@ -69,18 +81,16 @@ export function Drawer({ open, onClose, title, subtitle, children, width = 'max-
   )
 }
 
-const toastIcon = { success: <CheckCircle2 size={18} className="text-up" />, error: <XCircle size={18} className="text-down" />, info: <Info size={18} className="text-brand" />, warning: <AlertTriangle size={18} className="text-warn" /> }
+const edge = { success: 'border-l-up', error: 'border-l-down', info: 'border-l-faint', warning: 'border-l-warn' }
 export function ToastHost() {
   const { toasts, dismissToast } = useApp()
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[200] flex w-[min(92vw,360px)] flex-col gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[200] flex w-[min(92vw,340px)] flex-col gap-2" aria-live="polite">
       <AnimatePresence>
         {toasts.map(t => (
-          <motion.div key={t.id} layout initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }}
-            className="glass pointer-events-auto flex items-start gap-3 rounded-xl border border-line p-3.5 shadow-pop">
-            <div className="mt-0.5">{toastIcon[t.kind]}</div>
-            <div className="min-w-0 flex-1"><div className="text-sm font-semibold">{t.title}</div>{t.body && <div className="mt-0.5 text-xs text-mute">{t.body}</div>}</div>
-            <button onClick={() => dismissToast(t.id)} className="text-mute hover:text-ink" aria-label="Dismiss"><X size={14} /></button>
+          <motion.div key={t.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className={cn('popover pointer-events-auto flex items-start gap-3 border-l-2 py-3 pl-4 pr-2', edge[t.kind])}>
+            <div className="min-w-0 flex-1"><div className="text-sm font-medium">{t.title}</div>{t.body && <div className="mt-0.5 text-[13px] leading-snug text-mute">{t.body}</div>}</div>
+            <button onClick={() => dismissToast(t.id)} className="btn-icon !h-6 !w-6" aria-label="Dismiss"><X size={13} /></button>
           </motion.div>
         ))}
       </AnimatePresence>

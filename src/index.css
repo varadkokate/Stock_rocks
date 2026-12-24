@@ -1,43 +1,61 @@
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* ---------- Design tokens (RGB channels, so Tailwind opacity modifiers work) ---------- */
+/* ------------------------------------------------------------------ *
+ * Design tokens. RGB channels, so Tailwind opacity modifiers work.
+ * Surfaces and fills use the brand palette exactly. The *-text tokens
+ * are the same hues, deepened where small type would otherwise fall
+ * below a 4.5:1 contrast ratio.
+ * ------------------------------------------------------------------ */
 :root,
 [data-theme='dark'] {
-  --bg: 8 13 22;          /* #080D16 primary background */
-  --panel: 13 20 34;      /* #0D1422 secondary background */
-  --card: 17 28 45;       /* #111C2D card */
-  --elev: 23 36 56;       /* #172438 elevated surface */
-  --line: 38 54 75;       /* #26364B border */
-  --ink: 241 245 249;     /* #F1F5F9 primary text */
-  --mute: 148 163 184;    /* #94A3B8 secondary text */
-  --brand: 59 130 246;    /* #3B82F6 primary accent */
-  --accent: 45 109 224;   /* primary accent, deepened so white button text stays readable */
-  --cyan: 34 184 207;     /* #22B8CF secondary accent */
-  --up: 16 185 129;       /* #10B981 */
-  --down: 239 83 80;      /* #EF5350 */
-  --warn: 229 168 59;     /* #E5A83B */
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.025) inset, 0 1px 2px rgb(0 0 0 / 0.35), 0 8px 24px -16px rgb(0 0 0 / 0.6);
-  --shadow-pop: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 40px -12px rgb(0 0 0 / 0.7);
+  --bg: 23 26 28;          /* #171A1C page */
+  --side: 17 20 21;        /* #111415 sidebar */
+  --card: 32 37 38;        /* #202526 content surface */
+  --elev: 41 47 48;        /* #292F30 raised surface, menus */
+  --field: 23 26 28;       /* inputs sit one step below the surface */
+  --line: 52 58 58;        /* #343A3A rules */
+  --ink: 242 240 233;      /* #F2F0E9 primary text */
+  --mute: 165 170 169;     /* #A5AAA9 secondary text */
+  --faint: 119 127 124;    /* #777F7C icons, axis marks, disabled */
+  --brand: 131 169 151;    /* #83A997 accent */
+  --brand-text: 131 169 151;
+  --on-brand: 17 20 21;
+  --up: 142 180 155;       /* #8EB49B */
+  --up-text: 142 180 155;
+  --down: 215 125 118;     /* #D77D76 */
+  --down-text: 215 125 118;
+  --warn: 213 173 114;     /* #D5AD72 */
+  --warn-text: 213 173 114;
+  --scrim: 8 10 11;
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.55);
   color-scheme: dark;
 }
 [data-theme='light'] {
-  --bg: 244 246 249;
-  --panel: 255 255 255;
-  --card: 255 255 255;
-  --elev: 238 242 247;
-  --line: 216 223 232;
-  --ink: 15 23 42;
-  --mute: 82 96 117;
-  --brand: 37 99 235;
-  --accent: 37 99 235;
-  --cyan: 14 116 144;
-  --up: 4 120 87;
-  --down: 200 45 45;
-  --warn: 146 94 10;
-  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.05), 0 6px 18px -14px rgb(15 23 42 / 0.2);
-  --shadow-pop: 0 16px 40px -12px rgb(15 23 42 / 0.25);
+  --bg: 243 240 232;       /* #F3F0E8 */
+  --side: 234 231 222;     /* #EAE7DE */
+  --card: 250 249 245;     /* #FAF9F5 */
+  --elev: 232 229 220;     /* #E8E5DC */
+  --field: 250 249 245;
+  --line: 220 216 206;     /* #DCD8CE */
+  --ink: 37 42 40;         /* #252A28 */
+  --mute: 95 99 93;        /* #5F635D, from #777B75 */
+  --faint: 119 123 117;    /* #777B75 */
+  --brand: 57 116 84;      /* #397454 */
+  --brand-text: 49 103 73;
+  --on-brand: 250 249 245;
+  --up: 57 116 84;
+  --up-text: 49 103 73;
+  --down: 184 79 73;       /* #B84F49 */
+  --down-text: 168 67 61;
+  --warn: 153 115 59;      /* #99733B */
+  --warn-text: 126 92 43;
+  --scrim: 37 42 40;
+  --shadow-pop: 0 12px 32px -10px rgb(37 42 40 / 0.28);
   color-scheme: light;
 }
 
@@ -45,61 +63,69 @@ html, body, #root { height: 100%; }
 body {
   background: rgb(var(--bg));
   color: rgb(var(--ink));
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-optical-sizing: auto;
+  font-feature-settings: 'ss03' 1, 'cv11' 1;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-h1, h2, h3, h4 { letter-spacing: -0.012em; }
-/* Financial figures: Inter with fixed-width digits, so columns line up. */
-.num { font-variant-numeric: tabular-nums lining-nums; font-feature-settings: 'tnum' 1, 'lnum' 1, 'zero' 0; letter-spacing: -0.01em; }
+/* Applied for a moment when the person switches theme, never on load. */
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, fill 180ms ease, stroke 180ms ease !important; }
+
+/* Every price, percentage, date and count. Fixed-width digits keep columns aligned. */
+.num { font-family: 'IBM Plex Mono', ui-monospace, Consolas, monospace; font-feature-settings: normal; font-variant-numeric: tabular-nums lining-nums; font-size: 0.95em; letter-spacing: -0.03em; word-spacing: -0.18em; white-space: nowrap; }
 
 * { scrollbar-width: thin; scrollbar-color: rgb(var(--line)) transparent; }
-::selection { background: rgb(var(--brand) / 0.3); }
-:where(button, a, [role='button'], [role='switch']):focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+::selection { background: rgb(var(--brand) / 0.28); }
+:where(button, a, [role='button'], [role='switch'], [tabindex]):focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 3px; }
 
 @layer components {
-  .surface { @apply min-w-0 rounded-xl border border-line bg-card shadow-card; }
-  /* Popovers, menus, toasts and chart tooltips: a solid raised surface. */
-  .glass { @apply bg-elev shadow-pop; }
-  /* Primary panels: one fine accent line along the top edge. */
-  .gradient-border { position: relative; }
-  .gradient-border::before {
-    content: ''; position: absolute; left: -1px; right: -1px; top: -1px; height: 2px; pointer-events: none;
-    border-radius: 8px 8px 0 0; background: linear-gradient(90deg, rgb(var(--brand)), rgb(var(--brand) / 0.15) 45%, transparent 75%);
-  }
-  .btn-primary { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-white/10 bg-accent px-4 py-2 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-accent/85 active:bg-accent/75 disabled:pointer-events-none disabled:opacity-45; }
-  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-elev/40 px-3.5 py-2 text-sm font-medium text-ink transition-colors duration-150 hover:border-mute/40 hover:bg-elev active:bg-elev/70 disabled:pointer-events-none disabled:opacity-45; }
-  .btn-danger { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-down/40 bg-down/10 px-3.5 py-2 text-sm font-medium text-down transition-colors duration-150 hover:bg-down/20; }
-  .input { @apply w-full rounded-lg border border-line bg-panel px-3 py-2 text-sm text-ink placeholder:text-mute/70 outline-none transition-colors duration-150 hover:border-mute/40 focus:border-brand focus:ring-2 focus:ring-brand/20 disabled:cursor-not-allowed disabled:opacity-60; }
-  .label { @apply mb-1.5 block text-xs font-medium text-mute; }
-  .th { @apply whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-medium uppercase tracking-[0.06em] text-mute; }
-  .td { @apply whitespace-nowrap px-4 py-3 text-[13px]; }
+  /* Type scale */
+  .t-page { @apply text-[27px] font-semibold leading-[1.15] tracking-[-0.022em]; }
+  .t-section { @apply text-[17px] font-semibold leading-snug tracking-[-0.012em]; }
+  .t-item { @apply text-sm font-medium; }
+  .t-note { @apply text-[13px] leading-relaxed text-mute; }
+
+  /* A content surface. The step in tone does the work, so there is no outline and no shadow. */
+  .surface { @apply min-w-0 rounded-md bg-card; }
+  /* Menus, tooltips and toasts: the only things that float. */
+  .popover { @apply rounded-md border border-line bg-card shadow-pop; }
+  [data-theme='dark'] .popover { @apply bg-elev; }
+
+  .btn-primary { @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded bg-brand px-4 text-sm font-medium text-on-brand transition-[filter] duration-150 hover:brightness-95 active:brightness-90 disabled:pointer-events-none disabled:opacity-40; }
+  .btn-ghost { @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded border border-line px-3.5 text-sm font-medium text-ink transition-colors duration-150 hover:border-faint disabled:pointer-events-none disabled:opacity-40; }
+  .btn-danger { @apply inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded bg-down px-4 text-sm font-medium text-card transition-[filter] duration-150 hover:brightness-95; }
+  .btn-text { @apply inline-flex items-center gap-1.5 rounded text-[13px] font-medium text-brand underline-offset-4 hover:underline disabled:pointer-events-none disabled:opacity-40; }
+  .btn-icon { @apply inline-flex h-9 w-9 items-center justify-center rounded text-mute transition-colors duration-150 hover:bg-elev hover:text-ink disabled:opacity-40; }
+  .btn-sm { @apply h-8 px-3 text-[13px]; }
+
+  .input { @apply h-9 w-full rounded border border-line bg-field px-3 text-sm text-ink outline-none transition-colors duration-150 placeholder:text-mute hover:border-faint focus:border-brand focus:ring-1 focus:ring-brand disabled:cursor-not-allowed disabled:opacity-55; }
+  textarea.input { @apply h-auto py-2 leading-relaxed; }
+  .label { @apply mb-1.5 block text-[13px] text-mute; }
+
+  .th { @apply whitespace-nowrap border-b border-faint/60 px-3 py-2.5 text-left text-[13px] font-normal text-mute first:pl-0 last:pr-0; }
+  .td { @apply whitespace-nowrap border-b border-line px-3 py-3 text-sm first:pl-0 last:pr-0; }
+  .row-link { @apply cursor-pointer transition-colors duration-100 hover:bg-elev/50; }
+
+  .alert { @apply flex items-start gap-3 border-l-2 bg-card py-3 pl-4 pr-3 text-sm; }
+  .alert-down { @apply border-down text-down; }
+  .alert-warn { @apply border-warn text-warn; }
+  .alert-up { @apply border-up text-ink; }
 }
 
-.skeleton {
-  background: linear-gradient(90deg, rgb(var(--elev) / 0.45) 25%, rgb(var(--elev) / 0.85) 50%, rgb(var(--elev) / 0.45) 75%);
-  background-size: 200% 100%; animation: shimmer 1.8s ease-in-out infinite; border-radius: 6px;
-}
-@keyframes shimmer { to { background-position: -200% 0; } }
-.bg-grid {
-  background-image: linear-gradient(rgb(var(--line) / 0.28) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--line) / 0.28) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: linear-gradient(90deg, transparent 35%, #000);
-  -webkit-mask-image: linear-gradient(90deg, transparent 35%, #000);
-}
+.skeleton { background: rgb(var(--elev)); border-radius: 3px; animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: 0.45; } }
 
 /* ---------- Charts (Recharts) ---------- */
-.recharts-text { font-family: 'Inter', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-.recharts-cartesian-grid-bg { fill: rgb(var(--panel)); fill-opacity: 0.6; }
-.recharts-cartesian-grid line { stroke: rgb(var(--line)); stroke-opacity: 0.6; }
-.recharts-rectangle.recharts-tooltip-cursor { fill: rgb(var(--mute)); fill-opacity: 0.08; }
-.recharts-curve.recharts-tooltip-cursor { stroke: rgb(var(--mute)); stroke-opacity: 0.6; stroke-dasharray: 3 3; }
-.recharts-active-dot circle { stroke: rgb(var(--card)); stroke-width: 2px; }
-.recharts-legend-item-text { color: rgb(var(--mute)) !important; }
+.recharts-text { font-family: 'IBM Plex Mono', ui-monospace, monospace; letter-spacing: -0.02em; }
+.recharts-cartesian-grid line { stroke: rgb(var(--line)); stroke-opacity: 0.75; }
+.recharts-rectangle.recharts-tooltip-cursor { fill: rgb(var(--faint)); fill-opacity: 0.1; }
+.recharts-curve.recharts-tooltip-cursor { stroke: rgb(var(--faint)); }
+.recharts-active-dot circle { stroke: rgb(var(--bg)); stroke-width: 2px; }
 .recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }
 
 input[type='date'] { color-scheme: inherit; }
-input[type='range'], input[type='checkbox'] { accent-color: rgb(var(--accent)); }
+input[type='range'], input[type='checkbox'] { accent-color: rgb(var(--brand)); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

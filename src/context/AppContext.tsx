@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { strategies as seed, type Strategy } from '../data/mock'
 import { api, type LiveStrategy, type SymbolHit } from '../lib/api'
-import { defaultSettings, loadSettings, saveSettings, type SaveResult, type Settings } from '../lib/settings'
+import { defaultSettings, loadSettings, saveSettings, toRow, type SaveResult, type Settings } from '../lib/settings'
+import { forgetDeviceTheme, paintTheme, rememberTheme, storedTheme, systemTheme } from '../lib/theme'
 import { useAuth } from './AuthContext'
 
 export type { Settings }
@@ -48,15 +49,12 @@ interface Ctx {
 const AppCtx = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppCtx)
 
-const storedTheme = (): Settings['theme'] => { try { return localStorage.getItem('q.theme') === 'light' ? 'light' : 'dark' } catch { return 'dark' } }
-
 export function AppProvider({ children }: { children: ReactNode }) {
   const [strategies, _set] = useState<Strategy[]>(seed)
   const [selectedStock, setStock] = useState('INFY')
   const [selectedStrategy, setSelectedStrategy] = useState('s1')
   const [recent, setRecent] = useState(['TCS', 'RELIANCE', 'HDFCBANK'])
   const [watchlist, setWatch] = useState(['INFY', 'ICICIBANK', 'LT'])
-  const [settings, setSettings] = useState<Settings>(() => ({ ...defaultSettings, theme: storedTheme() }))
   const [settingsUnavailable, setSettingsUnavailable] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
@@ -65,6 +63,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [osReduce, setOsReduce] = useState(false)
   const { session } = useAuth()
   const uid = session?.user.id ?? ''
+  /** False until this person has picked a theme. Until then the interface follows their system. */
+  const themeChosen = useRef(storedTheme(uid) !== null)
+  const [settings, setSettings] = useState<Settings>(() => ({ ...defaultSettings, theme: storedTheme(uid) ?? systemTheme() }))
   const [liveStrategies, setLive] = useState<LiveStrategy[]>([])
   const [liveLoading, setLiveLoading] = useState(false)
   const [liveError, setLiveError] = useState<string | null>(null)
@@ -80,7 +81,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!uid) return
     let live = true
-    loadSettings(uid).then(r => { if (live) { setSettings(s => ({ ...s, ...r.values })); setSettingsUnavailable(r.failed) } }).catch(() => live && setSettingsUnavailable(true))
+    loadSettings(uid).then(r => { if (live) { if (r.values.theme) themeChosen.current = true; setSettings(s => ({ ...s, ...r.values })); setSettingsUnavailable(r.failed) } }).catch(() => live && setSettingsUnavailable(true))
     return () => { live = false }
   }, [uid])
 
@@ -91,7 +92,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     mq.addEventListener('change', h)
     return () => mq.removeEventListener('change', h)
   }, [])
-  useEffect(() => { document.documentElement.setAttribute('data-theme', settings.theme); try { localStorage.setItem('q.theme', settings.theme) } catch { /* ignore */ } }, [settings.theme])
+  useEffect(() => { paintTheme(settings.theme); if (themeChosen.current) rememberTheme(uid, settings.theme); else forgetDeviceTheme() }, [settings.theme, settings, uid])
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: light)')
+    const h = () => { if (!themeChosen.current) setSettings(s => ({ ...s, theme: systemTheme() })) }
+    mq.addEventListener('change', h)
+    return () => mq.removeEventListener('change', h)
+  }, [])
   useEffect(() => { document.documentElement.setAttribute('data-density', settings.density.toLowerCase()) }, [settings.density])
 
   const toast = useCallback((t: Omit<Toast, 'id'>) => {
@@ -101,10 +108,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const persistSettings = useCallback(async (p: Partial<Settings>) => {
-    const r = await saveSettings(uid, p)
+    // The first saved preference creates the row, and its theme column would default to dark. Send the theme in use instead.
+    const r = await saveSettings(uid, themeChosen.current || !Object.keys(toRow(p)).length ? p : { theme: settings.theme, ...p })
+    if (r.saved.theme) themeChosen.current = true
     setSettings(s => ({ ...s, ...r.saved }))
     return r
-  }, [uid])
+  }, [uid, settings.theme])
   const notify = useCallback<Ctx['notify']>((kind, title, body) => {
     if (kind === 'extraction' ? !settings.notifyExtraction : !settings.notifyBacktests) return
     setNotifs(n => [{ id: Date.now() + Math.random(), title, body, at: Date.now(), unread: true }, ...n].slice(0, 20))
@@ -119,7 +128,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     selectedStrategy, setSelectedStrategy,
     recent, watchlist,
     toggleWatch: s => setWatch(w => (w.includes(s) ? w.filter(x => x !== s) : [...w, s])),
-    settings, updateSettings: p => { setSettings(s => ({ ...s, ...p })); saveSettings(uid, p).catch(() => { /* still applies to this visit */ }) }, persistSettings, settingsUnavailable,
+    settings, updateSettings: p => { if (p.theme) themeChosen.current = true; setSettings(s => ({ ...s, ...p })); persistSettings(p).catch(() => { /* still applies to this visit */ }) }, persistSettings, settingsUnavailable,
     collapsed, setCollapsed, mobileNav, setMobileNav,
     toasts, toast, dismissToast: id => setToasts(x => x.filter(i => i.id !== id)),
     notifications, notify, markAllRead: () => setNotifs(n => n.map(x => ({ ...x, unread: false }))),

@@ -1,18 +1,21 @@
 import { useState, type FormEvent } from 'react'
-import { motion } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, KeyRound, Loader2, LogIn, Mail, UserPlus } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import { Logo } from '../layouts/AppShell'
-import { Field } from '../components/ui/primitives'
-import { cn } from '../lib/utils'
+import { Logo } from '../components/Logo'
+import { Alert, Field } from '../components/ui/primitives'
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-screen items-center justify-center p-4">
-      <div className="pointer-events-none absolute inset-0"><div className="absolute inset-0 bg-gradient-to-b from-panel to-bg" /></div>
-      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="surface gradient-border !shadow-pop relative w-full max-w-[420px] p-8">
-        <div className="mb-6 flex justify-center"><Logo /></div>{children}
-      </motion.div>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(480px,42%)]">
+      <aside className="hidden flex-col justify-between bg-side p-12 lg:flex">
+        <Logo />
+        <div className="max-w-[30rem]">
+          <p className="text-[34px] font-semibold leading-[1.15] tracking-[-0.028em]">Test your trading rules on past prices before you trust them.</p>
+          <ol className="mt-10">{['Upload the PDF that describes your strategy', 'Check every rule against the original wording', 'Run it on daily prices and read the result'].map((t, i) => <li key={t} className="flex gap-5 border-t border-line py-3.5 text-[15px] text-mute"><span className="num text-brand">{i + 1}</span>{t}</li>)}</ol>
+        </div>
+        <p className="text-[13px] text-mute">Historical simulation only. Not investment advice.</p>
+      </aside>
+      <main className="flex items-center justify-center px-5 py-12"><div className="w-full max-w-[360px]"><div className="mb-10 lg:hidden"><Logo /></div>{children}</div></main>
     </div>
   )
 }
@@ -20,8 +23,8 @@ function Frame({ children }: { children: React.ReactNode }) {
 export function SetupRequired() {
   return (
     <Frame>
-      <div className="flex items-start gap-3 rounded-lg border border-warn/30 bg-warn/10 p-4 text-sm"><AlertTriangle className="mt-0.5 shrink-0 text-warn" size={18} />
-        <div><b>Supabase is not configured.</b><p className="mt-1 text-mute">Add <code className="num">NEXT_PUBLIC_SUPABASE_URL</code> and <code className="num">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to <code className="num">.env.local</code>, then restart <code className="num">npm run dev</code>. See README for the full setup.</p></div></div>
+      <h1 className="t-page">Supabase is not configured</h1>
+      <p className="mt-3 text-sm leading-relaxed text-mute">Add <code className="num text-ink">NEXT_PUBLIC_SUPABASE_URL</code> and <code className="num text-ink">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> to <code className="num text-ink">.env.local</code>, then restart <code className="num text-ink">npm run dev</code>. The README has the full setup.</p>
     </Frame>
   )
 }
@@ -43,18 +46,18 @@ export function AuthPage() {
   }
   return (
     <Frame>
-      <h1 className="text-center text-xl font-semibold">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create your account' : 'Reset your password'}</h1>
-      <p className="mt-1 text-center text-sm text-mute">{mode === 'reset' ? "We'll email you a reset link." : 'Upload strategies, analyze stocks, run backtests.'}</p>
-      <form onSubmit={submit} className="mt-6 space-y-4">
+      <h1 className="t-page">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create your account' : 'Reset your password'}</h1>
+      <p className="mt-2 text-[15px] leading-relaxed text-mute">{mode === 'reset' ? 'We will email you a link to choose a new one.' : mode === 'up' ? 'Your strategies stay private to your account.' : 'Continue to your strategies.'}</p>
+      <form onSubmit={submit} className="mt-8 space-y-5">
         {mode === 'up' && <Field label="Full name"><input className="input" required value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></Field>}
         <Field label="Email"><input className="input" type="email" required value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" /></Field>
         {mode !== 'reset' && <Field label="Password"><input className="input" type="password" required minLength={mode === 'up' ? 8 : 1} value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /></Field>}
-        {err && <div role="alert" className="flex items-center gap-2 rounded-lg border border-down/30 bg-down/10 p-3 text-sm text-down"><AlertTriangle size={15} />{err}</div>}
-        {info && <div className="flex items-center gap-2 rounded-lg border border-up/30 bg-up/10 p-3 text-sm text-up"><CheckCircle2 size={15} />{info}</div>}
-        <button className="btn-primary w-full" disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : mode === 'in' ? <LogIn size={16} /> : mode === 'up' ? <UserPlus size={16} /> : <Mail size={16} />}{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link'}</button>
+        {err && <Alert>{err}</Alert>}
+        {info && <Alert tone="up">{info}</Alert>}
+        <button className="btn-primary w-full" disabled={busy}>{busy && <Loader2 size={15} className="animate-spin" />}{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create account' : 'Send reset link'}</button>
       </form>
-      <div className="mt-5 flex justify-between text-xs font-semibold">
-        {mode === 'in' ? <><button className="text-brand" onClick={() => { setMode('up'); setErr(null); setInfo(null) }}>Create account</button><button className="text-mute hover:text-ink" onClick={() => { setMode('reset'); setErr(null); setInfo(null) }}>Forgot password?</button></> : <button className={cn('text-brand')} onClick={() => { setMode('in'); setErr(null); setInfo(null) }}>← Back to sign in</button>}
+      <div className="mt-6 flex justify-between">
+        {mode === 'in' ? <><button className="btn-text" onClick={() => { setMode('up'); setErr(null); setInfo(null) }}>Create account</button><button className="btn-text !text-mute" onClick={() => { setMode('reset'); setErr(null); setInfo(null) }}>Forgot password?</button></> : <button className="btn-text" onClick={() => { setMode('in'); setErr(null); setInfo(null) }}>Back to sign in</button>}
       </div>
     </Frame>
   )
@@ -71,13 +74,13 @@ export function ResetPassword() {
   }
   return (
     <Frame>
-      <h1 className="text-center text-xl font-semibold">Choose a new password</h1>
-      <form onSubmit={submit} className="mt-6 space-y-4">
+      <h1 className="t-page">Choose a new password</h1>
+      <form onSubmit={submit} className="mt-8 space-y-5">
         <Field label="New password"><input className="input" type="password" required value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" /></Field>
         <Field label="Confirm password"><input className="input" type="password" required value={pw2} onChange={e => setPw2(e.target.value)} autoComplete="new-password" /></Field>
-        {err && <div role="alert" className="rounded-lg border border-down/30 bg-down/10 p-3 text-sm text-down">{err}</div>}
-        <button className="btn-primary w-full" disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}Update password</button>
-        <button type="button" className="w-full text-xs font-semibold text-mute hover:text-ink" onClick={() => signOut()}>Cancel</button>
+        {err && <Alert>{err}</Alert>}
+        <button className="btn-primary w-full" disabled={busy}>{busy && <Loader2 size={15} className="animate-spin" />}Update password</button>
+        <button type="button" className="btn-text !text-mute" onClick={() => signOut()}>Cancel</button>
       </form>
     </Frame>
   )

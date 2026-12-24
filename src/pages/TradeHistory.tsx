@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
-import { Search, SearchX } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { simulateTrades, stocks, strategies as seedStrategies, type Trade } from '../data/mock'
 import { TradeDrawer, TradeTable } from '../components/domain'
-import { Card, DemoTag, EmptyState, PageHeader, Pagination, Segmented, Select, Tabs, Skeleton } from '../components/ui/primitives'
+import { DemoTag, EmptyState, PageHeader, Pagination, RowsSkeleton, Segmented, Select, Tabs } from '../components/ui/primitives'
 import { cn, compactInr, signed, tone, useFakeLoad } from '../lib/utils'
 
 const tabs = ['All trades', 'Winning', 'Losing', 'Target achieved', 'Stop-loss triggered'] as const
@@ -32,27 +32,23 @@ export default function TradeHistory() {
   const stratOpts = [{ value: 'All', label: 'All strategies' }, ...strategies.map(s => ({ value: s.id, label: s.name }))]
 
   return (
-    <div className="space-y-5">
-      <PageHeader title="Trade History" sub="Every simulated trade across your strategies and stocks. Click a row to open the trade analysis panel." actions={<DemoTag label="SIMULATED TRADES" />} />
-      <Card pad={false}>
-        <div className="space-y-4 p-4">
-          <Tabs tabs={tabs} value={tab} onChange={setF(setTab)} />
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
-            <div className="relative xl:col-span-2"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className="input pl-9" placeholder="Search trade ID, stock, strategy" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} aria-label="Search trades" /></div>
-            <Select value={strat} onChange={setF(setStrat)} options={stratOpts} />
-            <Select value={sym} onChange={setF(setSym)} options={[{ value: 'All', label: 'All stocks' }, ...stocks.filter(s => pairs.some(p => p[0] === s.symbol)).map(s => ({ value: s.symbol, label: s.symbol }))]} />
-            <input type="date" aria-label="From date" className="input num" value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
-            <input type="date" aria-label="To date" className="input num" value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-            <div className="text-mute"><b className="num text-ink">{rows.length}</b> trades · net <b className={cn('num', tone(net))}>{signed(Math.round(net))}</b></div>
-            <div className="flex items-center gap-2 text-xs text-mute">Sort by<Select value={sort.key} onChange={v => setSort({ key: v, dir: sort.dir })} options={[{ value: 'entryDate', label: 'Entry date' }, { value: 'pnl', label: 'Profit / loss' }, { value: 'ret', label: 'Return %' }, { value: 'holdDays', label: 'Holding days' }, { value: 'symbol', label: 'Stock' }]} className="w-40" /><Segmented options={['Desc', 'Asc'] as const} value={sort.dir === -1 ? 'Desc' : 'Asc'} onChange={v => setSort({ ...sort, dir: v === 'Desc' ? -1 : 1 })} size="sm" /></div>
-          </div>
-        </div>
-        {loading ? <div className="space-y-2 p-4">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div> : rows.length === 0 ? <div className="p-4 pt-0"><EmptyState icon={<SearchX size={24} />} title="No trades match" body="Loosen your filters or clear the search to see more." action={<button className="btn-ghost" onClick={() => { setQ(''); setStrat('All'); setSym('All'); setFrom(''); setTo(''); setTab('All trades') }}>Reset filters</button>} /></div> : <>
-          <TradeTable trades={rows.slice((page - 1) * pageSize, page * pageSize)} onSelect={setSel} sort={sort} onSort={k => setSort(s => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : -1 }))} />
-          <Pagination page={page} pages={pages} onChange={setPage} total={rows.length} pageSize={pageSize} /></>}
-      </Card>
+    <div>
+      <PageHeader title="Trade History" sub="A preview of the trade ledger across strategies and stocks. Open a trade to see how it was made." actions={<DemoTag label="Sample trades" />} />
+      <Tabs tabs={tabs} value={tab} onChange={setF(setTab)} />
+      <div className="my-5 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
+        <div className="relative col-span-2"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" /><input className="input pl-9" placeholder="Trade, stock or strategy" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} aria-label="Search trades" /></div>
+        <Select value={strat} onChange={setF(setStrat)} options={stratOpts} ariaLabel="Strategy" />
+        <Select value={sym} onChange={setF(setSym)} options={[{ value: 'All', label: 'All stocks' }, ...stocks.filter(s => pairs.some(p => p[0] === s.symbol)).map(s => ({ value: s.symbol, label: s.symbol }))]} ariaLabel="Stock" />
+        <input type="date" aria-label="From date" className="input num !text-[13px]" value={from} onChange={e => { setFrom(e.target.value); setPage(1) }} />
+        <input type="date" aria-label="To date" className="input num !text-[13px]" value={to} onChange={e => { setTo(e.target.value); setPage(1) }} />
+      </div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3 text-sm">
+        <p className="text-mute"><span className="num text-ink">{rows.length}</span> trades, net <span className={cn('num', tone(net))}>{signed(Math.round(net))}</span></p>
+        <div className="flex items-center gap-4 text-[13px] text-mute"><Select value={sort.key} onChange={v => setSort({ key: v, dir: sort.dir })} options={[{ value: 'entryDate', label: 'Entry date' }, { value: 'pnl', label: 'Profit / loss' }, { value: 'ret', label: 'Return %' }, { value: 'holdDays', label: 'Holding days' }, { value: 'symbol', label: 'Stock' }]} className="w-36" ariaLabel="Sort by" /><Segmented options={['Desc', 'Asc'] as const} value={sort.dir === -1 ? 'Desc' : 'Asc'} onChange={v => setSort({ ...sort, dir: v === 'Desc' ? -1 : 1 })} /></div>
+      </div>
+      {loading ? <RowsSkeleton rows={8} /> : rows.length === 0 ? <EmptyState title="No trades match" body="Loosen your filters, or clear the search to see more." action={<button className="btn-ghost" onClick={() => { setQ(''); setStrat('All'); setSym('All'); setFrom(''); setTo(''); setTab('All trades') }}>Reset filters</button>} /> : <>
+        <TradeTable trades={rows.slice((page - 1) * pageSize, page * pageSize)} onSelect={setSel} sort={sort} onSort={k => setSort(s => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : -1 }))} />
+        <Pagination page={page} pages={pages} onChange={setPage} total={rows.length} pageSize={pageSize} /></>}
       <TradeDrawer trade={sel} onClose={() => setSel(null)} />
     </div>
   )
