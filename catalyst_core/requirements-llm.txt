@@ -1,4 +1,0 @@
-# Only needed when CATALYST_ENABLE_LLM=true. Several gigabytes, plus a model download on first use.
--r requirements.txt
-transformers>=4.48,<5
-torch>=2.6,<3

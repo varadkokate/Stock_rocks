@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { MoreHorizontal, Search } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { AlertTriangle, Copy, Edit3, Eye, FileText, FolderKanban, LayoutGrid, Loader2, MoreHorizontal, Pencil, Play, Plus, Search, Trash2 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { api, ApiError, type LiveStrategy, type ServerRule } from '../lib/api'
-import { blankRule } from '../lib/rules'
-import { Alert, Badge, Dropdown, EmptyState, ErrorState, Field, MenuItem, MenuRule, PageHeader, RowsSkeleton, Segmented, Select } from '../components/ui/primitives'
+import { blankRule, ruleTitle } from '../lib/rules'
+import { Badge, Card, CardSkeleton, Dropdown, EmptyState, ErrorState, Field, MenuItem, PageHeader, Segmented, Select } from '../components/ui/primitives'
 import { ConfirmDialog, Drawer, Modal } from '../components/ui/overlays'
-import { Busy, RuleList } from '../components/rules'
-import { RuleEditor } from './UploadStrategy'
-import { fmtDate } from '../lib/utils'
+import { RuleCard, RuleEditor } from './UploadStrategy'
+import { cn, fmtDate } from '../lib/utils'
 
 const statusTone = { confirmed: 'up', needs_review: 'warn', uploaded: 'neutral', extracting: 'brand', failed: 'down' } as const
 const statusText = { confirmed: 'Confirmed', needs_review: 'Needs review', uploaded: 'Uploaded', extracting: 'Extracting', failed: 'Failed' } as const
@@ -18,7 +18,7 @@ export default function MyStrategies() {
   const { liveStrategies, liveLoading, liveError, refreshLive, toast, setLiveStrategyId } = useApp()
   const nav = useNavigate()
   const [q, setQ] = useState(''); const [cat, setCat] = useState('All'); const [sort, setSort] = useState('Newest modified')
-  const [view, setView] = useState<'List' | 'Grid'>('List')
+  const [view, setView] = useState<'Grid' | 'List'>('Grid')
   const [viewing, setViewing] = useState<(LiveStrategy & { extracted_rules: ServerRule[] }) | null>(null)
   const [editing, setEditing] = useState<{ s: LiveStrategy; rules: ServerRule[] } | null>(null)
   const [ruleEdit, setRuleEdit] = useState<{ i: number | null; rule: ServerRule } | null>(null)
@@ -54,81 +54,84 @@ export default function MyStrategies() {
   }
 
   const menu = (s: LiveStrategy) => (
-    <Dropdown width="w-48" trigger={() => <button className="btn-icon !h-8 !w-8" aria-label={`Actions for ${s.name}`}><MoreHorizontal size={17} /></button>}>
+    <Dropdown width="w-52" trigger={() => <button className="rounded-md p-1.5 text-mute hover:bg-elev hover:text-ink" aria-label={`Actions for ${s.name}`}><MoreHorizontal size={17} /></button>}>
       {close => (<>
-        <MenuItem onClick={() => { close(); openRules(s, 'view') }}>View strategy</MenuItem>
-        <MenuItem onClick={() => { close(); openRules(s, 'edit') }}>Edit rules</MenuItem>
-        <MenuItem onClick={() => { close(); setRenaming(s); setNewName(s.name) }}>Rename</MenuItem>
-        <MenuItem onClick={() => { close(); run(() => api.duplicateStrategy(s.id), 'Strategy duplicated') }}>Duplicate</MenuItem>
-        <MenuItem onClick={() => { close(); analyze(s) }}>Start analysis</MenuItem>
-        <MenuRule />
-        <MenuItem danger onClick={() => { close(); setDeleting(s) }}>Delete</MenuItem>
+        <MenuItem icon={<Eye size={15} />} onClick={() => { close(); openRules(s, 'view') }}>View strategy</MenuItem>
+        <MenuItem icon={<Edit3 size={15} />} onClick={() => { close(); openRules(s, 'edit') }}>Edit rules</MenuItem>
+        <MenuItem icon={<Pencil size={15} />} onClick={() => { close(); setRenaming(s); setNewName(s.name) }}>Rename</MenuItem>
+        <MenuItem icon={<Copy size={15} />} onClick={() => { close(); run(() => api.duplicateStrategy(s.id), 'Strategy duplicated') }}>Duplicate</MenuItem>
+        <MenuItem icon={<Play size={15} />} onClick={() => { close(); analyze(s) }}>Start analysis</MenuItem>
+        <div className="my-1 h-px bg-line" />
+        <MenuItem icon={<Trash2 size={15} />} danger onClick={() => { close(); setDeleting(s) }}>Delete</MenuItem>
       </>)}
     </Dropdown>
   )
   const badge = (s: LiveStrategy) => <Badge tone={statusTone[s.status]} dot>{statusText[s.status]}</Badge>
-  const name = (s: LiveStrategy) => <button type="button" className="text-left text-[15px] font-medium leading-snug underline-offset-4 hover:underline" onClick={() => openRules(s, 'view')}>{s.name}</button>
-  /** The next useful thing to do with a strategy depends on where it stands. */
-  const next = (s: LiveStrategy) => s.status === 'confirmed' ? <button className="btn-text" onClick={() => analyze(s)}>Start analysis</button> : s.status === 'needs_review' ? <button className="btn-text" onClick={() => openRules(s, 'edit')}>Review rules</button> : <button className="btn-text !text-mute" onClick={() => openRules(s, 'view')}>View</button>
 
   return (
     <div>
-      <PageHeader title="My Strategies" sub="Strategies read from your PDFs. Confirm the rules of a strategy before you test it." actions={<Link to="/upload" className="btn-primary">New strategy</Link>} />
-      <div className="mb-2 flex flex-wrap items-center gap-x-5 gap-y-3">
-        <div className="relative w-full min-w-[200px] sm:w-auto sm:flex-1 sm:max-w-xs"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" /><input className="input pl-9" placeholder="Strategy or PDF name" value={q} onChange={e => setQ(e.target.value)} aria-label="Search strategies" /></div>
-        <Select value={cat} onChange={setCat} options={[{ value: 'All', label: 'All categories' }, 'Value', 'Growth', 'Quality', 'Technical', 'Hybrid']} className="w-40" ariaLabel="Category" />
-        <Select value={sort} onChange={setSort} options={['Newest modified', 'Newest created', 'Oldest created', 'Name A–Z']} className="w-44" ariaLabel="Sort by" />
-        <div className="sm:ml-auto"><Segmented options={['List', 'Grid'] as const} value={view} onChange={setView} /></div>
-      </div>
-      {err && <div className="my-4"><Alert>{err}</Alert></div>}
+      <PageHeader title="My Strategies" sub="Strategies extracted from your PDFs. Only confirmed strategies can be used for analysis and backtests." actions={<Link to="/upload" className="btn-primary"><Plus size={16} />New strategy</Link>} />
+      <Card className="mb-5 !p-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative min-w-[200px] flex-1"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-mute" /><input className="input pl-9" placeholder="Search strategies or PDF names" value={q} onChange={e => setQ(e.target.value)} aria-label="Search strategies" /></div>
+          <Select value={cat} onChange={setCat} options={['All', 'Value', 'Growth', 'Quality', 'Technical', 'Hybrid']} className="w-40" />
+          <Select value={sort} onChange={setSort} options={['Newest modified', 'Newest created', 'Oldest created', 'Name A–Z']} className="w-48" />
+          <Segmented options={['Grid', 'List'] as const} value={view} onChange={setView} size="sm" />
+        </div>
+      </Card>
+      {err && <div role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-down/30 bg-down/10 p-3 text-sm text-down"><AlertTriangle size={15} />{err}</div>}
 
-      {liveLoading && !liveStrategies.length ? <RowsSkeleton />
-        : liveError ? <div className="mt-6"><ErrorState title="Could not load strategies" body={liveError} onRetry={refreshLive} /></div>
-        : list.length === 0 ? <div className="mt-6"><EmptyState title={liveStrategies.length ? 'No strategies match' : 'No strategies yet'} body={liveStrategies.length ? 'Try a different search or category.' : 'Upload a PDF of your trading rules. Quantora reads the conditions, and you check them before any test.'} action={liveStrategies.length ? <button className="btn-ghost" onClick={() => { setQ(''); setCat('All') }}>Clear filters</button> : <Link to="/upload" className="btn-primary">Upload a PDF</Link>} /></div>
+      {liveLoading && !liveStrategies.length ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map(i => <CardSkeleton key={i} />)}</div>
+        : liveError ? <ErrorState title="Could not load strategies" body={liveError} onRetry={refreshLive} />
+        : list.length === 0 ? <EmptyState icon={<FolderKanban size={26} />} title={liveStrategies.length ? 'No strategies match' : 'No strategies yet'} body={liveStrategies.length ? 'Try a different search or filter.' : 'Upload a PDF of your trading rules to create your first strategy.'} action={<Link to="/upload" className="btn-primary">Upload PDF</Link>} />
         : view === 'Grid' ? (
-          <ul className="mt-6 grid gap-x-10 md:grid-cols-2 xl:grid-cols-3">
-            {list.map(s => (
-              <li key={s.id} className="flex flex-col border-t border-line py-5">
-                <div className="flex items-start justify-between gap-3">{name(s)}<div className="-mt-1">{menu(s)}</div></div>
-                <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-mute">{s.description || 'No description'}</p>
-                {s.status === 'failed' && s.extraction_error && <p className="mt-2 text-[13px] text-down">{s.extraction_error}</p>}
-                <p className="mt-3 text-[13px] text-mute"><span className="num">{ruleCount(s)}</span> rules, <span className="num">{s.page_count ?? '—'}</span> pages, {s.category}</p>
-                <div className="mt-3 flex items-center justify-between">{badge(s)}{next(s)}</div>
-              </li>
-            ))}
-          </ul>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <AnimatePresence>
+              {list.map((s, i) => (
+                <motion.div layout key={s.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: i * 0.04 }} className="surface flex flex-col p-5 transition hover:border-brand/40">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0"><div className="mb-2 flex items-center gap-2">{badge(s)}<Badge>{s.category}</Badge></div><h3 className="truncate text-base font-semibold">{s.name}</h3></div>{menu(s)}
+                  </div>
+                  <p className="mt-1.5 line-clamp-2 min-h-[2rem] text-xs text-mute">{s.description || 'No description'}</p>
+                  <div className="mt-3 flex items-center gap-1.5 text-xs text-mute"><FileText size={13} className="text-down" /><span className="truncate">{s.pdf_filename ?? 'No PDF'}</span></div>
+                  {s.status === 'failed' && s.extraction_error && <p className="mt-2 text-xs text-down">{s.extraction_error}</p>}
+                  <div className="mt-4 grid grid-cols-2 gap-2 rounded-lg bg-elev/50 p-3 text-center">
+                    <div><div className="num text-lg font-semibold">{ruleCount(s)}</div><div className="text-[10px] uppercase tracking-wider text-mute">Rules</div></div>
+                    <div><div className="num text-lg font-semibold">{s.page_count ?? '—'}</div><div className="text-[10px] uppercase tracking-wider text-mute">PDF pages</div></div>
+                  </div>
+                  <div className="mt-3 flex justify-between text-[11px] text-mute"><span>Created {fmtDate(s.created_at)}</span><span>Modified {fmtDate(s.updated_at)}</span></div>
+                  <button className={cn('btn-ghost mt-4 w-full', s.status !== 'confirmed' && 'opacity-60')} onClick={() => analyze(s)}><Play size={14} />Start analysis</button>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </div>
         ) : (
-          <table className="mt-4 w-full">
-            <thead><tr><th className="th">Strategy</th><th className="th hidden !text-right sm:table-cell">Rules</th><th className="th hidden lg:table-cell">Category</th><th className="th hidden xl:table-cell">Created</th><th className="th hidden md:table-cell">Modified</th><th className="th hidden sm:table-cell">Status</th><th className="th"><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody>{list.map(s => (
-              <tr key={s.id} className="align-top">
-                <td className="td w-full max-w-0 !whitespace-normal !py-4 sm:max-w-[420px]">{name(s)}<div className="mt-1 truncate text-[13px] text-mute">{s.pdf_filename ?? 'No PDF'}</div>{s.status === 'failed' && s.extraction_error && <div className="mt-1 text-[13px] text-down">{s.extraction_error}</div>}<div className="mt-2 sm:hidden">{badge(s)}</div></td>
-                <td className="td num hidden !py-[18px] text-right sm:table-cell">{ruleCount(s)}</td>
-                <td className="td hidden !py-[18px] text-mute lg:table-cell">{s.category}</td>
-                <td className="td num hidden !py-[18px] text-mute xl:table-cell">{fmtDate(s.created_at)}</td>
-                <td className="td num hidden !py-[18px] text-mute md:table-cell">{fmtDate(s.updated_at)}</td>
-                <td className="td hidden !py-[18px] sm:table-cell">{badge(s)}</td>
-                <td className="td !py-3"><div className="flex items-center justify-end gap-2"><span className="hidden md:block">{next(s)}</span>{menu(s)}</div></td>
-              </tr>
-            ))}</tbody>
-          </table>
+          <Card pad={false} className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="border-b border-line bg-panel/60"><tr>{['Strategy', 'PDF', 'Rules', 'Created', 'Modified', 'Status', ''].map(h => <th key={h} className="th">{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-line/60">{list.map(s => (
+                <tr key={s.id} className="hover:bg-elev/40"><td className="td"><div className="font-semibold">{s.name}</div><div className="text-xs text-mute">{s.category}</div></td><td className="td text-mute">{s.pdf_filename}</td><td className="td num">{ruleCount(s)}</td><td className="td num text-mute">{fmtDate(s.created_at)}</td><td className="td num text-mute">{fmtDate(s.updated_at)}</td><td className="td">{badge(s)}</td><td className="td">{menu(s)}</td></tr>
+              ))}</tbody>
+            </table>
+          </Card>
         )}
 
-      <Drawer open={!!viewing} onClose={() => setViewing(null)} width="max-w-xl" title={viewing?.name ?? ''} subtitle={viewing && `${viewing.pdf_filename ?? 'No PDF'}, ${viewing.extracted_rules.length} rules`}>
+      <Drawer open={!!viewing} onClose={() => setViewing(null)} width="max-w-xl" title={viewing?.name ?? ''} subtitle={viewing && <span>{viewing.pdf_filename} · {viewing.extracted_rules.length} rules</span>}>
         {viewing && (
-          <div className="space-y-6">
-            {viewing.description && <p className="text-sm leading-relaxed text-mute">{viewing.description}</p>}
-            {viewing.extracted_rules.length ? <RuleList rules={viewing.extracted_rules} readOnly /> : <EmptyState title="No rules saved" body="This document has not been read successfully yet." />}
-            <button className="btn-primary w-full" onClick={() => { analyze(viewing); setViewing(null) }}>Start analysis</button>
+          <div className="space-y-5">
+            <p className="text-sm text-mute">{viewing.description || 'No description'}</p>
+            <div className="space-y-3">{viewing.extracted_rules.map((r, i) => <RuleCard key={r.id} rule={r} index={i} readOnly />)}</div>
+            <button className="btn-primary w-full" onClick={() => { analyze(viewing); setViewing(null) }}><Play size={15} />Start analysis</button>
           </div>
         )}
       </Drawer>
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} width="max-w-2xl" title={editing ? `Edit rules of ${editing.s.name}` : 'Edit rules'}
-        footer={<><button className="btn-ghost mr-auto" onClick={() => setRuleEdit({ i: null, rule: blankRule() })}>Add rule</button><button className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button><button className="btn-primary" disabled={busy} onClick={saveEdits}><Busy on={busy}>Save</Busy></button></>}>
-        {editing && (editing.rules.length ? <RuleList rules={editing.rules} onEdit={i => setRuleEdit({ i, rule: editing.rules[i] })} onDelete={i => setEditing({ ...editing, rules: editing.rules.filter((_, k) => k !== i) })} onAck={(i, b) => setEditing({ ...editing, rules: editing.rules.map((x, k) => (k === i ? { ...x, user_acknowledged: b } : x)) })} />
-          : <EmptyState title="No rules" body="Add a rule to get started." />)}
-        {err && editing && <div className="mt-4"><Alert>{err}</Alert></div>}
+      <Modal open={!!editing} onClose={() => setEditing(null)} width="max-w-3xl" title={`Edit rules · ${editing?.s.name ?? ''}`}
+        footer={<><button className="btn-ghost" onClick={() => setRuleEdit({ i: null, rule: blankRule() })}><Plus size={14} />Add rule</button><button className="btn-primary" disabled={busy} onClick={saveEdits}>{busy && <Loader2 size={14} className="animate-spin" />}Save</button></>}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {editing?.rules.map((r, i) => <RuleCard key={r.id ?? i} rule={r} index={i} onEdit={() => setRuleEdit({ i, rule: r })} onDelete={() => setEditing({ ...editing, rules: editing.rules.filter((_, k) => k !== i) })} onAck={b => setEditing({ ...editing, rules: editing.rules.map((x, k) => (k === i ? { ...x, user_acknowledged: b } : x)) })} />)}
+          {editing?.rules.length === 0 && <div className="sm:col-span-2"><EmptyState title="No rules" body="Add a rule to get started." /></div>}
+        </div>
       </Modal>
       <RuleEditor rule={ruleEdit?.rule ?? null} onClose={() => setRuleEdit(null)} onSave={r => { if (editing && ruleEdit) setEditing({ ...editing, rules: ruleEdit.i === null ? [...editing.rules, r] : editing.rules.map((x, k) => (k === ruleEdit.i ? r : x)) }); setRuleEdit(null) }} />
 

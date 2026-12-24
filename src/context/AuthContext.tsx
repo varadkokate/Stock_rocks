@@ -3,7 +3,7 @@ import type { Session, User } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from '../lib/supabase'
 
 interface Auth {
-  configured: boolean; loading: boolean; session: Session | null; user: User | null; recovery: boolean; notice: string | null
+  configured: boolean; loading: boolean; session: Session | null; user: User | null; recovery: boolean
   signIn: (email: string, password: string) => Promise<string | null>
   signUp: (email: string, password: string, name: string) => Promise<{ error: string | null; needsConfirmation: boolean }>
   signOut: () => Promise<void>
@@ -18,18 +18,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(supabaseConfigured)
   const [recovery, setRecovery] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
   useEffect(() => {
     if (!supabase) return
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session) }).catch(() => { /* treated as signed out */ }).finally(() => setLoading(false))
-    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => { setSession(s); if (event === 'PASSWORD_RECOVERY') setRecovery(true); if (event === 'SIGNED_OUT') setRecovery(false); if (event === 'SIGNED_IN') setNotice(null); setLoading(false) })
-    // The API reports that the session has ended and it could not be renewed.
-    const expired = () => { setNotice('Your session has ended. Please sign in again.'); supabase!.auth.signOut({ scope: 'local' }).catch(() => { /* ignore */ }) }
-    window.addEventListener('quantora:session-expired', expired)
-    return () => { sub.subscription.unsubscribe(); window.removeEventListener('quantora:session-expired', expired) }
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false) })
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => { setSession(s); if (event === 'PASSWORD_RECOVERY') setRecovery(true); if (event === 'SIGNED_OUT') setRecovery(false); setLoading(false) })
+    return () => sub.subscription.unsubscribe()
   }, [])
   const value: Auth = {
-    configured: supabaseConfigured, loading, session, user: session?.user ?? null, recovery, notice,
+    configured: supabaseConfigured, loading, session, user: session?.user ?? null, recovery,
     signIn: async (email, password) => (await supabase!.auth.signInWithPassword({ email, password })).error?.message ?? null,
     signUp: async (email, password, name) => {
       const { data, error } = await supabase!.auth.signUp({ email, password, options: { data: { full_name: name }, emailRedirectTo: origin() + '/' } })

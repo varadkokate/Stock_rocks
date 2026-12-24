@@ -1,28 +1,18 @@
 import { supabase } from './supabase'
 
-/** Set at build time only when the API runs on a different address; by default it is reached through /api on this site. */
-const API_BASE = (import.meta.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '')
-
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message) }
 }
 
-async function call<T>(path: string, init: RequestInit = {}, timeoutMs = 60_000, retried = false): Promise<T> {
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
   const headers = new Headers(init.headers)
   if (data.session) headers.set('Authorization', `Bearer ${data.session.access_token}`)
   if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json')
   let res: Response
-  try { res = await fetch(API_BASE + '/api' + path, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) }) }
-  catch (e) { throw (e as Error).name === 'TimeoutError' ? new ApiError(0, 'TIMEOUT', 'This is taking too long. Try again in a minute.') : new ApiError(0, 'NETWORK', 'Quantora’s server could not be reached. Check your internet connection and try again.') }
+  try { res = await fetch('/api' + path, { ...init, headers }) } catch { throw new ApiError(0, 'NETWORK', 'Cannot reach the API server. Is it running (npm run dev)?') }
   const body = await res.json().catch(() => null)
-  if (res.status === 401 && data.session) {
-    // The access token may have just run out: renew it once, then ask the user to sign in again.
-    if (!retried && !(await supabase!.auth.refreshSession()).error) return call<T>(path, init, timeoutMs, true)
-    window.dispatchEvent(new Event('quantora:session-expired'))
-  }
-  if (!body?.error && (!res.ok || body === null)) throw new ApiError(res.status, 'API_UNAVAILABLE', 'This feature is not available yet because Quantora’s server is not connected to this site.')
-  if (!res.ok) throw new ApiError(res.status, body.error.code ?? 'ERROR', body.error.message ?? 'Something went wrong. Try again.', body.error.details)
+  if (!res.ok) throw new ApiError(res.status, body?.error?.code ?? 'ERROR', body?.error?.message ?? `Request failed (${res.status})`, body?.error?.details)
   return body as T
 }
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) })
@@ -49,10 +39,10 @@ export interface AnalysisResult {
   summary: { compliancePct: number | null; passed: number; failed: number; insufficient: number; asOf: string; exitParameters: { type: string; metric: string; value: number | null; original_text: string }[]; notes: string[] }
   evaluations: EvalRow[]; explanationSource: string; data: { source: string; fetchedAt: string; lastCandle: string; fromCache: boolean }
 }
-export interface BtMetrics { totalTrades: number; winningTrades: number; losingTrades: number; breakevenTrades: number; winRate: number; lossRate: number; targetHitRate: number; stopHitRate: number; netPnl: number; avgProfit: number; avgLoss: number; maxDrawdown: number; maxDrawdownPct: number; riskReward: number | null; profitFactor: number | null; totalFees: number; returnPct: number; finalEquity: number }
-export interface BtTradeRow { tradeNo: number; entryDate: string; exitDate: string; entryPrice: number; exitPrice: number; targetPrice: number; stopPrice: number; quantity: number; fees: number; pnl: number; returnPct: number; outcome: string; holdDays: number; holdBars?: number; bothHitSameBar: boolean }
+export interface BtMetrics { totalTrades: number; winningTrades: number; losingTrades: number; breakevenTrades: number; winRate: number; lossRate: number; targetHitRate: number; stopHitRate: number; netPnl: number; avgProfit: number; avgLoss: number; maxDrawdown: number; maxDrawdownPct: number; riskReward: number; profitFactor: number; totalFees: number; returnPct: number; finalEquity: number }
+export interface BtTradeRow { tradeNo: number; entryDate: string; exitDate: string; entryPrice: number; exitPrice: number; targetPrice: number; stopPrice: number; quantity: number; fees: number; pnl: number; returnPct: number; outcome: string; holdDays: number; bothHitSameBar: boolean }
 export interface BacktestResult { jobId: string; stock: { symbol: string; exchange: string; name: string | null }; params: { start: string; end: string; initialCapital: number; targetPct: number; stopPct: number }; metrics: BtMetrics; trades: BtTradeRow[]; equity: { date: string; equity: number }[]; warnings: string[]; usedRules: string[]; skippedRules: string[]; data: { source: string; fetchedAt: string; firstBar: string; lastBar: string; bars: number }; disclaimer: string }
-export interface BacktestRequest { strategyId: string; symbol: string; exchange: string; start: string; end: string; initialCapital: number; positionPct: number; targetPct: number; stopPct: number; maxHoldDays: number | null; commissionPct: number; slippagePct: number; chargesPct: number; ambiguousBar: 'stop' | 'target' }
+export interface BacktestRequest { strategyId: string; symbol: string; exchange: string; start: string; end: string; initialCapital: number; positionPct: number; targetPct: number; stopPct: number; maxHoldDays: number | null; commissionPct: number; slippagePct: number; ambiguousBar: 'stop' | 'target' }
 export interface PaperPosition {
   id: string; status: 'open' | 'closed'; entry_date: string; entry_price: number; quantity: number; entry_fee: number; target_pct: number | null; stop_pct: number | null
   last_price: number; last_evaluated_at: string; exit_price: number | null; exit_at: string | null; exit_reason: string | null; exit_fee: number | null; pnl: number | null
@@ -60,13 +50,13 @@ export interface PaperPosition {
 }
 
 export const api = {
-  services: () => call<{ services: { database: { configured: boolean }; marketData: { configured: boolean }; pdfReader: { status: string } }; checkedAt: string }>('/health/services'),
+  health: () => call<{ services: Record<string, { configured: boolean; missing: string[] }> }>('/health'),
   searchStocks: (q: string) => call<{ results: SymbolHit[]; source: string }>(`/stocks/search?q=${encodeURIComponent(q)}`),
   prices: (ex: string, sym: string, start: string, end: string) => call<{ stock: { symbol: string; exchange: string; name: string | null; currency: string | null }; candles: Candle[]; source: string; fetchedAt: string; fromCache: boolean; gaps: unknown[] }>(`/stocks/${ex}/${sym}/prices?start=${start}&end=${end}`),
   strategies: () => call<{ strategies: LiveStrategy[] }>('/strategies'),
   strategy: (id: string) => call<{ strategy: LiveStrategy & { extracted_rules: ServerRule[] } }>(`/strategies/${id}`),
   uploadStrategy: (file: File, meta: { name: string; description: string; category: string }) => { const f = new FormData(); f.append('name', meta.name); f.append('description', meta.description); f.append('category', meta.category); f.append('file', file); return call<{ strategy: LiveStrategy }>('/strategies', { method: 'POST', body: f }) },
-  extract: (id: string) => call<{ rules: ServerRule[]; pageCount: number; warnings: string[]; model: string }>(`/strategies/${id}/extract`, { method: 'POST' }, 330_000),
+  extract: (id: string) => call<{ rules: ServerRule[]; pageCount: number; warnings: string[]; model: string }>(`/strategies/${id}/extract`, { method: 'POST' }),
   saveRules: (id: string, rules: ServerRule[], confirm: boolean) => call<{ rules: ServerRule[]; confirmed: boolean }>(`/strategies/${id}/rules`, json('PUT', { rules, confirm })),
   patchStrategy: (id: string, p: Partial<{ name: string; description: string; category: string }>) => call<{ strategy: LiveStrategy }>(`/strategies/${id}`, json('PATCH', p)),
   duplicateStrategy: (id: string) => call<{ strategy: LiveStrategy }>(`/strategies/${id}/duplicate`, { method: 'POST' }),
@@ -74,5 +64,5 @@ export const api = {
   analyze: (b: { strategyId: string; symbol: string; exchange: string; start: string; end: string }) => call<AnalysisResult>('/analysis', json('POST', b)),
   backtest: (b: BacktestRequest) => call<BacktestResult>('/backtests', json('POST', b)),
   paperPositions: () => call<{ positions: PaperPosition[] }>('/paper-trading'),
-  runPaperTrading: (b: { strategyId: string; symbol: string; exchange: string; capital: number; positionPct: number; commissionPct: number; slippagePct: number }) => call<{ action: string; position: PaperPosition | null; stock: { symbol: string; exchange: string }; quote: { price: number | null }; signalDate: string; quoteTime: string | null; quoteMayBeDelayed: boolean; skippedRules: string[]; simulatedOnly: true }>('/paper-trading/run', json('POST', b)),
+  runPaperTrading: (b: { strategyId: string; symbol: string; exchange: string; capital: number; positionPct: number; commissionPct: number; slippagePct: number }) => call<{ action: string; position: PaperPosition | null; stock: { symbol: string; exchange: string }; quote: { price: number | null }; signalDate: string; skippedRules: string[]; simulatedOnly: true }>('/paper-trading/run', json('POST', b)),
 }

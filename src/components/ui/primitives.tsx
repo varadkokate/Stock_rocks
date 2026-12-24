@@ -1,146 +1,191 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
-import { ChevronDown, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
-import { cn } from '../../lib/utils'
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, FlaskConical, Inbox, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
+import { cn, useCountUp } from '../../lib/utils'
 
-/* ---------- Status and labels ---------- */
-export type Tone = 'up' | 'down' | 'warn' | 'brand' | 'neutral'
-const text: Record<Tone, string> = { up: 'text-up', down: 'text-down', warn: 'text-warn', brand: 'text-brand', neutral: 'text-mute' }
-const fill: Record<Tone, string> = { up: 'bg-up', down: 'bg-down', warn: 'bg-warn', brand: 'bg-brand', neutral: 'bg-faint' }
-
-/** Marks a page or figure that does not use the person's own data. */
-export function DemoTag({ className, label = 'Sample data' }: { className?: string; label?: string }) {
-  return <span className={cn('whitespace-nowrap text-[13px] text-warn', className)} title="Example values, not live or historical market data">{label}</span>
+export function DemoTag({ className, label = 'DEMO DATA' }: { className?: string; label?: string }) {
+  return (
+    <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/30 px-1.5 py-0.5 text-[10px] font-medium tracking-[0.06em] text-warn', className)} title="Simulated values — not live or historical market data">
+      <FlaskConical size={10} />{label}
+    </span>
+  )
 }
-/** A status in words. The mark carries the colour, so the text stays readable. */
+
+type Tone = 'up' | 'down' | 'warn' | 'brand' | 'neutral' | 'cyan'
+const toneCls: Record<Tone, string> = {
+  up: 'bg-up/12 text-up border-up/25', down: 'bg-down/12 text-down border-down/25', warn: 'bg-warn/12 text-warn border-warn/25',
+  brand: 'bg-brand/12 text-brand border-brand/25', neutral: 'bg-elev text-mute border-line', cyan: 'bg-cyan/12 text-cyan border-cyan/25',
+}
 export function Badge({ tone = 'neutral', children, dot, className }: { tone?: Tone; children: ReactNode; dot?: boolean; className?: string }) {
-  return <span className={cn('inline-flex items-center gap-2 whitespace-nowrap text-[13px]', text[tone], className)}>{dot && <span className={cn('h-[7px] w-[7px] rounded-[1px]', fill[tone])} />}{children}</span>
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 text-[11px] font-medium', toneCls[tone], className)}>
+      {dot && <span className="h-1.5 w-1.5 rounded-full bg-current" />}{children}
+    </span>
+  )
 }
 export const outcomeTone = (o: string): Tone => (o === 'Target Hit' || o === 'Passed' || o === 'Active' ? 'up' : o === 'Stop Loss' || o === 'Failed' ? 'down' : o === 'Draft' || o === 'Manual Review' ? 'warn' : 'neutral')
 
-export function Alert({ tone = 'down', children, action }: { tone?: 'down' | 'warn' | 'up'; children: ReactNode; action?: ReactNode }) {
-  return <div role={tone === 'up' ? 'status' : 'alert'} className={cn('alert', `alert-${tone}`)}><div className="min-w-0 flex-1">{children}</div>{action}</div>
+export function Card({ children, className, pad = true, glow, ...rest }: { children: ReactNode; className?: string; pad?: boolean; glow?: boolean } & React.HTMLAttributes<HTMLDivElement>) {
+  return <div {...rest} className={cn('surface', pad && 'p-5', glow && 'gradient-border', className)}>{children}</div>
 }
-
-/* ---------- Layout ---------- */
-export function PageHeader({ title, sub, actions }: { title: string; sub?: string; actions?: ReactNode }) {
+export function CardHeader({ title, sub, right, demo }: { title: string; sub?: string; right?: ReactNode; demo?: boolean }) {
   return (
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-      <div className="min-w-0"><h1 className="t-page">{title}</h1>{sub && <p className="mt-2 max-w-[62ch] text-[15px] leading-relaxed text-mute">{sub}</p>}</div>
-      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
-    </header>
-  )
-}
-/** The basic unit of every page: a rule, a title in the left margin, content beside it. `wide` puts the title above instead. */
-export function Section({ title, note, right, children, wide, first, className }: { title: string; note?: ReactNode; right?: ReactNode; children: ReactNode; wide?: boolean; first?: boolean; className?: string }) {
-  return (
-    <section aria-label={title} className={cn(first ? '' : 'border-t border-line pt-6', 'pb-8', !wide && 'lg:grid lg:grid-cols-[190px_minmax(0,1fr)] lg:gap-x-10', className)}>
-      <div className={cn('mb-4', wide ? 'flex flex-wrap items-end justify-between gap-x-6 gap-y-3' : 'lg:mb-0')}>
-        <div><h2 className="t-section">{title}</h2>{note && <div className="t-note mt-1">{note}</div>}</div>
-        {right}
+    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <div className="flex items-center gap-2"><h3 className="text-[15px] font-semibold">{title}</h3>{demo && <DemoTag />}</div>
+        {sub && <p className="mt-0.5 text-xs text-mute">{sub}</p>}
       </div>
-      <div className="min-w-0">{children}</div>
-    </section>
-  )
-}
-
-/* ---------- Figures ---------- */
-export function MetricCard({ label, value, numeric, format, sub, tone = 'neutral', hint, large }: {
-  label: string; value?: string; numeric?: number; format?: (n: number) => string; sub?: string; tone?: Tone; hint?: string; large?: boolean
-}) {
-  const shown = numeric !== undefined ? (format ? format(numeric) : String(Math.round(numeric))) : value
-  return (
-    <div className="min-w-0 bg-bg py-3.5 pr-4" title={hint}>
-      <dt className="truncate text-[13px] text-mute">{label}</dt>
-      <dd className={cn('num mt-1 truncate font-medium leading-tight', large ? '!text-[26px]' : '!text-lg', tone === 'neutral' ? 'text-ink' : text[tone])}>{shown}</dd>
-      {sub && <dd className="mt-1 truncate text-xs text-mute">{sub}</dd>}
+      {right}
     </div>
   )
 }
-/** A ruled strip of figures. The rules come from the gaps, so any number of columns lines up. */
-export function Figures({ children, className }: { children: ReactNode; className?: string }) {
-  return <dl className={cn('grid gap-px border-y border-faint/60 bg-line [&>div]:pl-4', className)}>{children}</dl>
-}
-export function Delta({ v, className }: { v: number; className?: string }) {
-  return <span className={cn('num text-[13px]', v >= 0 ? 'text-up' : 'text-down', className)}>{v >= 0 ? '+' : '−'}{Math.abs(v).toFixed(2)}%</span>
+export function PageHeader({ title, sub, actions, eyebrow }: { title: string; sub?: string; actions?: ReactNode; eyebrow?: string }) {
+  return (
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div>
+        {eyebrow && <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.12em] text-brand">{eyebrow}</div>}
+        <h1 className="text-2xl font-semibold tracking-[-0.02em]">{title}</h1>
+        {sub && <p className="mt-1 max-w-2xl text-sm text-mute">{sub}</p>}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  )
 }
 
-/* ---------- Choices ---------- */
-export function Segmented<T extends string>({ options, value, onChange }: { options: readonly T[]; value: T; onChange: (v: T) => void; size?: 'sm' | 'md' }) {
+export function MetricCard({ label, value, numeric, format, sub, tone = 'neutral', icon, hint, delay = 0 }: {
+  label: string; value?: string; numeric?: number; format?: (n: number) => string; sub?: string; tone?: Tone; icon?: ReactNode; hint?: string; delay?: number
+}) {
+  const counted = useCountUp(numeric ?? 0, 1100, numeric !== undefined && !Number.isInteger(numeric) ? 1 : 0)
+  const shown = numeric !== undefined ? (format ? format(+counted) : counted) : value
+  const color = tone === 'up' ? 'text-up' : tone === 'down' ? 'text-down' : tone === 'warn' ? 'text-warn' : tone === 'brand' ? 'text-brand' : tone === 'cyan' ? 'text-cyan' : 'text-ink'
   return (
-    <div className="inline-flex max-w-full gap-4 overflow-x-auto" role="group">
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, duration: 0.35 }} className="surface group relative overflow-hidden p-4 transition-colors duration-150 hover:border-mute/40" title={hint}>
+      <div className="flex items-center justify-between gap-2 text-xs font-medium text-mute">
+        <span>{label}</span>{icon && <span className="text-mute/60 transition-colors group-hover:text-mute">{icon}</span>}
+      </div>
+      <div className={cn('num mt-2.5 text-[22px] font-semibold leading-tight tracking-[-0.02em]', color)}>{shown}</div>
+      {sub && <div className="mt-1.5 text-xs text-mute">{sub}</div>}
+    </motion.div>
+  )
+}
+
+export function Delta({ v, className }: { v: number; className?: string }) {
+  const up = v >= 0
+  return (
+    <span className={cn('num inline-flex items-center gap-1 text-xs font-semibold', up ? 'text-up' : 'text-down', className)}>
+      {up ? <TrendingUp size={12} /> : <TrendingDown size={12} />}{up ? '+' : ''}{v.toFixed(2)}%
+    </span>
+  )
+}
+
+export function Segmented<T extends string>({ options, value, onChange, size = 'md' }: { options: readonly T[]; value: T; onChange: (v: T) => void; size?: 'sm' | 'md' }) {
+  return (
+    <div className="inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-panel p-0.5">
       {options.map(o => (
-        <button key={o} type="button" onClick={() => onChange(o)} aria-pressed={value === o}
-          className={cn('whitespace-nowrap border-b py-1 text-[13px] transition-colors duration-150', value === o ? 'border-brand font-medium text-ink' : 'border-transparent text-mute hover:text-ink')}>{o}</button>
+        <button key={o} onClick={() => onChange(o)}
+          className={cn('relative whitespace-nowrap rounded font-medium transition-colors duration-150', size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs', value === o ? 'text-ink' : 'text-mute hover:text-ink')}>
+          {value === o && <motion.span layoutId={`seg-${options.join('')}`} className="absolute inset-0 rounded border border-line bg-elev shadow-sm" transition={{ type: 'spring', stiffness: 400, damping: 32 }} />}
+          <span className="relative">{o}</span>
+        </button>
       ))}
     </div>
   )
 }
+
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: readonly T[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="flex gap-6 overflow-x-auto border-b border-line">
+    <div className="flex gap-1 overflow-x-auto border-b border-line">
       {tabs.map(t => (
-        <button key={t} type="button" onClick={() => onChange(t)} aria-pressed={value === t} className={cn('-mb-px whitespace-nowrap border-b-2 pb-2.5 pt-1 text-sm transition-colors duration-150', value === t ? 'border-brand font-medium text-ink' : 'border-transparent text-mute hover:text-ink')}>{t}</button>
+        <button key={t} onClick={() => onChange(t)} className={cn('relative whitespace-nowrap px-4 py-2.5 text-sm font-medium transition-colors duration-150', value === t ? 'text-ink' : 'text-mute hover:text-ink')}>
+          {t}{value === t && <motion.span layoutId="tabline" className="absolute inset-x-2 -bottom-px h-0.5 rounded bg-brand" />}
+        </button>
       ))}
     </div>
   )
 }
-export function Choice({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
-  return <button type="button" onClick={onClick} aria-pressed={on} className={cn('h-8 whitespace-nowrap rounded border px-3 text-[13px] transition-colors duration-150', on ? 'border-brand bg-brand/10 font-medium text-ink' : 'border-line text-mute hover:border-faint hover:text-ink')}>{children}</button>
-}
 
-/* ---------- Form fields ---------- */
-export function Select<T extends string | number>({ value, onChange, options, className, label, ariaLabel }: {
-  value: T; onChange: (v: T) => void; options: readonly (T | { value: T; label: string })[]; className?: string; label?: string; ariaLabel?: string
+export function Select<T extends string | number>({ value, onChange, options, className, label }: {
+  value: T; onChange: (v: T) => void; options: readonly (T | { value: T; label: string })[]; className?: string; label?: string
 }) {
-  const id = useId()
   return (
     <div className={className}>
-      {label && <label className="label" htmlFor={id}>{label}</label>}
+      {label && <label className="label">{label}</label>}
       <div className="relative">
-        <select id={id} aria-label={label ? undefined : ariaLabel} value={value} onChange={e => onChange((typeof value === 'number' ? Number(e.target.value) : e.target.value) as T)} className="input cursor-pointer appearance-none truncate pr-8">
+        <select value={value} onChange={e => onChange((typeof value === 'number' ? Number(e.target.value) : e.target.value) as T)} className="input cursor-pointer appearance-none pr-9">
           {options.map(o => { const v = typeof o === 'object' ? o.value : o; const l = typeof o === 'object' ? o.label : String(o); return <option key={String(v)} value={v}>{l}</option> })}
         </select>
-        <ChevronDown size={14} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-faint" />
+        <ChevronDown size={15} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-mute" />
       </div>
     </div>
   )
 }
+
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
-  return <div><label className="block"><span className="label">{label}</span>{children}</label>{hint && <p className="mt-1.5 text-xs leading-snug text-mute">{hint}</p>}</div>
+  return <div><label className="label">{label}</label>{children}{hint && <p className="mt-1 text-[11px] text-mute">{hint}</p>}</div>
 }
-export function NumberField({ label, value, onChange, suffix, step = 1, min = 0, max, hint }: { label: string; value: number; onChange: (n: number) => void; suffix?: string; step?: number; min?: number; max?: number; hint?: string }) {
+export function NumberField({ label, value, onChange, suffix, step = 1, min = 0, max }: { label: string; value: number; onChange: (n: number) => void; suffix?: string; step?: number; min?: number; max?: number }) {
   return (
-    <Field label={label} hint={hint}>
-      <span className="relative block">
-        <input type="number" aria-label={label} className="input num !text-sm" style={suffix ? { paddingRight: 34 } : undefined} value={value} step={step} min={min} max={max} onChange={e => onChange(Number(e.target.value))} />
-        {suffix && <span className="num pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-mute">{suffix}</span>}
-      </span>
+    <Field label={label}>
+      <div className="relative">
+        <input type="number" className="input num pr-10" value={value} step={step} min={min} max={max} onChange={e => onChange(Number(e.target.value))} />
+        {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-mute">{suffix}</span>}
+      </div>
     </Field>
   )
 }
 export function Toggle({ checked, onChange, label, sub }: { checked: boolean; onChange: (b: boolean) => void; label: string; sub?: string }) {
   return (
-    <div className="flex items-center justify-between gap-6 border-b border-line py-3 last:border-0">
-      <div><div className="text-sm">{label}</div>{sub && <div className="mt-0.5 text-[13px] text-mute">{sub}</div>}</div>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-        className={cn('relative h-5 w-9 shrink-0 !rounded-full border transition-colors duration-150', checked ? 'border-brand bg-brand' : 'border-faint bg-transparent')}>
-        <span className={cn('absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full transition-all duration-150', checked ? 'left-[19px] bg-on-brand' : 'left-[3px] bg-faint')} />
+    <div className="flex items-center justify-between gap-4 py-2.5">
+      <div><div className="text-sm font-semibold">{label}</div>{sub && <div className="text-xs text-mute">{sub}</div>}</div>
+      <button role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+        className={cn('relative h-6 w-11 shrink-0 rounded-full border transition', checked ? 'border-accent bg-accent' : 'border-line bg-elev')}>
+        <motion.span layout transition={{ type: 'spring', stiffness: 500, damping: 32 }} className={cn('absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow', checked ? 'right-0.5' : 'left-0.5')} style={{ height: 18, width: 18 }} />
       </button>
     </div>
   )
 }
 
-/* ---------- Tooltips and menus ---------- */
-export function Tooltip({ text: t, children, side = 'right' }: { text: string; children: ReactNode; side?: 'right' | 'top' | 'bottom' }) {
+export function Tooltip({ text, children, side = 'right' }: { text: string; children: ReactNode; side?: 'right' | 'top' | 'bottom' }) {
   const pos = side === 'right' ? 'left-full top-1/2 ml-2 -translate-y-1/2' : side === 'top' ? 'bottom-full left-1/2 mb-2 -translate-x-1/2' : 'top-full left-1/2 mt-2 -translate-x-1/2'
   return (
     <span className="group/tt relative inline-flex">
       {children}
-      <span role="tooltip" className={cn('popover pointer-events-none absolute z-[60] whitespace-nowrap px-2.5 py-1 text-[13px] text-ink opacity-0 transition-opacity duration-150 group-focus-within/tt:opacity-100 group-hover/tt:opacity-100', pos)}>{t}</span>
+      <span role="tooltip" className={cn('pointer-events-none absolute z-[60] whitespace-nowrap rounded-md border border-line bg-elev px-2 py-1 text-xs font-medium text-ink opacity-0 shadow-pop transition group-hover/tt:opacity-100', pos)}>{text}</span>
     </span>
   )
 }
+
+export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) { return <div className={cn('skeleton', className)} style={style} /> }
+export function CardSkeleton({ rows = 4 }: { rows?: number }) {
+  return <div className="surface space-y-3 p-5"><Skeleton className="h-4 w-1/3" />{Array.from({ length: rows }).map((_, i) => <Skeleton key={i} className="h-9 w-full" />)}</div>
+}
+export function ChartSkeleton({ h = 280 }: { h?: number }) { return <Skeleton className="w-full" style={{ height: h }} /> }
+
+export function EmptyState({ icon, title, body, action }: { icon?: ReactNode; title: string; body?: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-6 py-14 text-center">
+      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-line bg-elev/60 text-mute">{icon ?? <Inbox size={26} />}</div>
+      <h4 className="text-base font-semibold">{title}</h4>
+      {body && <p className="mt-1 max-w-sm text-sm text-mute">{body}</p>}
+      {action && <div className="mt-5">{action}</div>}
+    </div>
+  )
+}
+export function ErrorState({ title = 'Something went wrong', body = 'This is a demo error state. Nothing was lost.', onRetry }: { title?: string; body?: string; onRetry?: () => void }) {
+  return (
+    <div className="flex flex-col items-center rounded-xl border border-down/25 bg-down/5 px-6 py-12 text-center">
+      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-down/15 text-down"><AlertTriangle size={22} /></div>
+      <h4 className="font-semibold">{title}</h4><p className="mt-1 text-sm text-mute">{body}</p>
+      {onRetry && <button className="btn-ghost mt-4" onClick={onRetry}><RefreshCw size={14} />Try again</button>}
+    </div>
+  )
+}
+
+export function ProgressBar({ value, tone = 'brand' }: { value: number; tone?: 'brand' | 'up' | 'down' | 'warn' }) {
+  const c = tone === 'up' ? 'bg-up' : tone === 'down' ? 'bg-down' : tone === 'warn' ? 'bg-warn' : 'bg-brand'
+  return <div className="h-1 w-full overflow-hidden rounded-full bg-elev"><motion.div className={cn('h-full rounded-full', c)} initial={{ width: 0 }} animate={{ width: `${Math.min(100, Math.max(0, value))}%` }} transition={{ duration: 0.6 }} /></div>
+}
+
 export function Dropdown({ trigger, children, align = 'right', width = 'w-64' }: { trigger: (open: boolean) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right'; width?: string }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -154,53 +199,48 @@ export function Dropdown({ trigger, children, align = 'right', width = 'w-64' }:
   return (
     <div className="relative" ref={ref}>
       <div onClick={() => setOpen(o => !o)}>{trigger(open)}</div>
-      {open && <motion.div initial={{ opacity: 0, y: -3 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.12, ease: 'easeOut' }} className={cn('popover absolute z-50 mt-1.5 py-1.5', width, align === 'right' ? 'right-0' : 'left-0')}>{children(() => setOpen(false))}</motion.div>}
+      {open && (
+        <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.15, ease: 'easeOut' }}
+          className={cn('glass absolute z-50 mt-2 rounded-xl border border-line p-1.5 shadow-pop', width, align === 'right' ? 'right-0' : 'left-0')}>
+          {children(() => setOpen(false))}
+        </motion.div>
+      )}
     </div>
   )
 }
-export function MenuItem({ children, onClick, danger }: { children: ReactNode; onClick?: () => void; danger?: boolean }) {
-  return <button type="button" onClick={onClick} className={cn('block w-full px-3.5 py-[7px] text-left text-sm transition-colors duration-100 hover:bg-line/60', danger ? 'text-down' : 'text-ink')}>{children}</button>
-}
-export const MenuRule = () => <div className="my-1.5 h-px bg-line" />
-
-/* ---------- Loading, empty and error states ---------- */
-export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) { return <div className={cn('skeleton', className)} style={style} /> }
-export function RowsSkeleton({ rows = 5 }: { rows?: number }) {
-  return <div aria-busy="true" aria-label="Loading">{Array.from({ length: rows }).map((_, i) => <div key={i} className="flex items-center gap-6 border-b border-line py-4"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-4 w-1/6" /><Skeleton className="ml-auto h-4 w-1/6" /></div>)}</div>
-}
-export function ChartSkeleton({ h = 280 }: { h?: number }) { return <Skeleton className="w-full" style={{ height: h }} /> }
-
-export function EmptyState({ title, body, action }: { title: string; body?: string; action?: ReactNode }) {
+export function MenuItem({ icon, children, onClick, danger }: { icon?: ReactNode; children: ReactNode; onClick?: () => void; danger?: boolean }) {
   return (
-    <div className="border-t border-line py-10">
-      <h3 className="text-[15px] font-semibold">{title}</h3>
-      {body && <p className="mt-1.5 max-w-[56ch] text-sm leading-relaxed text-mute">{body}</p>}
-      {action && <div className="mt-5">{action}</div>}
-    </div>
+    <button onClick={onClick} className={cn('flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition-colors duration-150 hover:bg-line/50', danger ? 'text-down' : 'text-ink')}>
+      {icon && <span className="text-mute">{icon}</span>}{children}
+    </button>
   )
-}
-export function ErrorState({ title = 'This could not be loaded', body, onRetry }: { title?: string; body?: string; onRetry?: () => void }) {
-  return (
-    <div role="alert" className="border-l-2 border-down bg-card py-5 pl-5 pr-4">
-      <h3 className="text-[15px] font-semibold">{title}</h3>{body && <p className="mt-1.5 max-w-[60ch] text-sm leading-relaxed text-mute">{body}</p>}
-      {onRetry && <button className="btn-ghost btn-sm mt-4" onClick={onRetry}><RefreshCw size={13} />Try again</button>}
-    </div>
-  )
-}
-export function ProgressBar({ value, tone = 'brand' }: { value: number; tone?: 'brand' | 'up' | 'down' | 'warn' }) {
-  return <div className="h-[3px] w-full overflow-hidden bg-line"><div className={cn('h-full transition-[width] duration-500 ease-out', fill[tone])} style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>
 }
 
 export function Pagination({ page, pages, onChange, total, pageSize }: { page: number; pages: number; onChange: (p: number) => void; total: number; pageSize: number }) {
   const from = total ? (page - 1) * pageSize + 1 : 0, to = Math.min(total, page * pageSize)
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 text-[13px] text-mute">
-      <span><span className="num text-ink">{from}–{to}</span> of <span className="num text-ink">{total}</span></span>
-      <div className="flex items-center">
-        <button className="btn-icon !h-8 !w-8" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Previous page"><ChevronLeft size={15} /></button>
-        <span className="num px-2">{page} / {pages}</span>
-        <button className="btn-icon !h-8 !w-8" disabled={page >= pages} onClick={() => onChange(page + 1)} aria-label="Next page"><ChevronRight size={15} /></button>
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-4 py-3 text-xs text-mute">
+      <span>Showing <b className="text-ink">{from}–{to}</b> of <b className="text-ink">{total}</b></span>
+      <div className="flex items-center gap-1">
+        <button className="btn-ghost !px-2 !py-1" disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Previous page"><ChevronLeft size={14} /></button>
+        {Array.from({ length: pages }).slice(0, 7).map((_, i) => (
+          <button key={i} onClick={() => onChange(i + 1)} className={cn('h-7 min-w-7 rounded-md px-2 text-xs font-semibold', page === i + 1 ? 'border border-line bg-elev text-ink' : 'hover:bg-elev')}>{i + 1}</button>
+        ))}
+        <button className="btn-ghost !px-2 !py-1" disabled={page >= pages} onClick={() => onChange(page + 1)} aria-label="Next page"><ChevronRight size={14} /></button>
       </div>
     </div>
   )
 }
+
+export function ChartTooltip({ active, payload, label, fmt }: { active?: boolean; payload?: { name: string; value: number; color: string }[]; label?: string; fmt?: (n: number, name: string) => string }) {
+  if (!active || !payload?.length) return null
+  return (
+    <div className="glass rounded-lg border border-line px-3 py-2 text-xs shadow-pop">
+      <div className="num mb-1.5 border-b border-line pb-1.5 font-medium text-mute">{label}</div>
+      {payload.map(p => (
+        <div key={p.name} className="flex items-center gap-2 py-0.5"><span className="h-2 w-2 rounded-sm" style={{ background: p.color }} /><span className="text-mute">{p.name}</span><span className="num ml-auto pl-5 font-semibold text-ink">{fmt ? fmt(p.value, p.name) : p.value}</span></div>
+      ))}
+    </div>
+  )
+}
+

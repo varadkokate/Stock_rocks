@@ -1,22 +1,37 @@
 /** @type {import('tailwindcss').Config} */
 // Every colour resolves to a CSS variable defined in src/index.css, so both themes stay in sync.
 const token = name => `rgb(var(--${name}) / <alpha-value>)`
-const fills = Object.fromEntries(['bg', 'side', 'card', 'elev', 'field', 'line', 'ink', 'mute', 'faint', 'brand', 'on-brand', 'up', 'down', 'warn', 'scrim'].map(n => [n, token(n)]))
 
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   darkMode: ['class', '[data-theme="dark"]'],
   theme: {
     extend: {
-      colors: fills,
-      // Text uses the readable variant of each status colour; backgrounds, lines and charts use the palette value.
-      textColor: { brand: token('brand-text'), up: token('up-text'), down: token('down-text'), warn: token('warn-text') },
-      fontFamily: {
-        sans: ['Inter Variable', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        mono: ['IBM Plex Mono', 'ui-monospace', 'Consolas', 'monospace'],
+      colors: {
+        bg: token('bg'),
+        panel: token('panel'),
+        card: token('card'),
+        elev: token('elev'),
+        line: token('line'),
+        ink: token('ink'),
+        mute: token('mute'),
+        brand: token('brand'),
+        accent: token('accent'),
+        cyan: token('cyan'),
+        up: token('up'),
+        down: token('down'),
+        warn: token('warn'),
       },
-      borderRadius: { DEFAULT: '3px', md: '4px', lg: '6px' },
-      boxShadow: { pop: 'var(--shadow-pop)' },
+      opacity: { 12: '0.12' },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+      },
+      borderRadius: { md: '5px', lg: '6px', xl: '8px', '2xl': '10px' },
+      boxShadow: {
+        card: 'var(--shadow-card)',
+        pop: 'var(--shadow-pop)',
+      },
     },
   },
   plugins: [],

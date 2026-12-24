@@ -204,7 +204,7 @@ export function computeStats(t: Trade[]): Stats {
 }
 
 export type Bucket = 'Daily' | 'Weekly' | 'Monthly' | 'Yearly'
-export const bucketKey = (d: string, b: Bucket) => {
+const bucketKey = (d: string, b: Bucket) => {
   const dt = new Date(d)
   if (b === 'Daily') return d
   if (b === 'Monthly') return d.slice(0, 7)
@@ -260,5 +260,10 @@ export const reportsMock = [
   { id: 'rp4', kind: 'Individual Trade Report', stock: 'HDFCBANK', strategy: 's4', period: 'Mar 2025', date: '2026-10-21', metrics: [['Return', '+6.0%'], ['Outcome', 'Target'], ['Hold', '11 days']] },
   { id: 'rp5', kind: 'Strategy Comparison Report', stock: 'TCS', strategy: 's1', period: '2022–2025', date: '2026-10-17', metrics: [['Strategies', '3'], ['Best win rate', '64.2%'], ['Lowest DD', '₹21.4K']] },
   { id: 'rp6', kind: 'Stock Analysis Report', stock: 'SBIN', strategy: 's3', period: 'Last 1 Year', date: '2026-10-09', metrics: [['Compliance', '67%'], ['Rules passed', '2 / 3'], ['Review', '1 manual']] },
+]
+export const notificationsMock = [
+  { id: 'n1', title: 'Rule extraction complete', body: 'quality-value-playbook.pdf — 5 rules found (demo).', time: '2h', unread: true },
+  { id: 'n2', title: 'Demo backtest finished', body: 'Momentum Breakout on RELIANCE (simulated).', time: '1d', unread: true },
+  { id: 'n3', title: 'Report ready', body: 'Strategy Comparison Report is ready to view.', time: '3d', unread: false },
 ]
 

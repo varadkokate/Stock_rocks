@@ -1,5 +1,5 @@
 {
-  "extractor": "quantora-rule-parser-2",
+  "extractor": "rule-pattern-parser + Qwen/Qwen2.5-1.5B-Instruct fallback",
   "dataset": "manual demo PDF smoke set (2 documents; smoke coverage only)",
   "documents": [
     {
@@ -13,7 +13,7 @@
     },
     {
       "pdf": "demo_rsi_bollinger_pullback.pdf",
-      "tp": 7,
+      "tp": 6,
       "fp": 0,
       "fn": 0,
       "precision": 1.0,
@@ -22,7 +22,7 @@
     }
   ],
   "micro": {
-    "tp": 13,
+    "tp": 12,
     "fp": 0,
     "fn": 0,
     "precision": 1.0,

@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { BarChart3, Bell, CandlestickChart, ChevronDown, ChevronsLeft, ChevronsRight, CircleHelp, Clock3, FileText, FlaskConical, FolderKanban, History, LayoutDashboard, Menu, Moon, Radar, Search, Settings as SettingsIcon, Sun, Upload, X, Activity } from 'lucide-react'
+import {
+  BarChart3, Bell, BookOpen, CandlestickChart, ChevronsLeft, ChevronsRight, ChevronDown, FileText, FlaskConical, FolderKanban, HelpCircle, History,
+  LayoutDashboard, LineChart, LogOut, Menu, Moon, Search, Settings as SettingsIcon, Sun, Upload, User, X, Radar, Activity, Clock3,
+} from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
-import { ErrorBoundary } from '../components/ErrorBoundary'
-import { api, type SymbolHit } from '../lib/api'
-import { Dropdown, MenuItem, MenuRule, Tooltip } from '../components/ui/primitives'
+import { stocks } from '../data/mock'
+import { Dropdown, MenuItem, Tooltip } from '../components/ui/primitives'
 import { ToastHost } from '../components/ui/overlays'
-import { Logo } from '../components/Logo'
+import { Particles } from '../components/Particles'
 import { cn } from '../lib/utils'
 
 export const nav = [
@@ -17,6 +19,7 @@ export const nav = [
   { to: '/backtest', label: 'Backtesting', icon: FlaskConical },
   { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ]
+
 const comingSoon = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
   { to: '/stocks', label: 'Stock Screener', icon: Radar },
@@ -27,58 +30,75 @@ const comingSoon = [
   { to: '/reports', label: 'Reports', icon: FileText },
 ]
 
-/** These pages still show sample figures. Everything else uses the user's own data. */
-const SAMPLE_PAGES = ['/', '/analytics', '/trades', '/reports']
-const initials = (name: string) => name.trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase() || '?'
-const ago = (t: number) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h` }
-
-const item = (active: boolean, collapsed: boolean) => cn('relative flex h-9 w-full items-center gap-3 text-sm transition-colors duration-150', collapsed ? 'justify-center' : 'px-5', active ? 'font-medium text-ink' : 'text-mute hover:text-ink')
-/** The active page is marked by a short bar on the edge of the sidebar, not by a filled block. */
-const Mark = () => <span className="absolute inset-y-2 left-0 w-[3px] bg-brand" aria-hidden />
+export function Logo({ small }: { small?: boolean }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-brand/40 bg-brand/10">
+        <LineChart size={18} className="text-brand" strokeWidth={2} />
+      </div>
+      {!small && <div className="leading-none"><div className="text-[17px] font-semibold tracking-[-0.02em] text-ink">Quantora</div><div className="mt-1.5 text-[9px] font-medium uppercase tracking-[0.2em] text-mute">Strategy Lab</div></div>}
+    </div>
+  )
+}
 
 function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate?: () => void }) {
   const { settings } = useApp()
   const { pathname } = useLocation()
-  const comingActive = comingSoon.some(i => i.to === pathname)
-  const [comingOpen, setComingOpen] = useState(comingActive && !collapsed)
-  useEffect(() => { if (comingActive && !collapsed) setComingOpen(true) }, [comingActive, collapsed])
-  const link = (n: (typeof nav)[number]) => {
-    const el = (
-      <NavLink key={n.to} to={n.to} onClick={onNavigate} aria-label={collapsed ? n.label : undefined} className={({ isActive }) => item(isActive, collapsed)}>
-        {({ isActive }) => <>{isActive && <Mark />}<n.icon size={16} strokeWidth={1.6} className={cn('shrink-0', isActive ? 'text-brand' : 'text-faint')} />{!collapsed && n.label}</>}
-      </NavLink>
-    )
-    return collapsed ? <Tooltip key={n.to} text={n.label}>{<span className="block w-[64px]">{el}</span>}</Tooltip> : el
-  }
-  const listId = `coming-soon-${collapsed ? 'collapsed' : 'expanded'}`
+  const [comingOpen, setComingOpen] = useState(comingSoon.some(item => item.to === pathname))
+  const comingActive = comingSoon.some(item => item.to === pathname)
+  useEffect(() => {
+    if (comingActive) setComingOpen(true)
+  }, [comingActive])
   return (
     <>
-      <div className={cn('flex h-[68px] shrink-0 items-center', collapsed ? 'justify-center' : 'px-5')}><Logo small={collapsed} /></div>
-      <nav className={cn('flex-1 pb-4 pt-3', !collapsed && 'overflow-y-auto')} aria-label="Primary">
-        {nav.slice(0, 3).map(link)}
-        <div className="relative my-3 border-y border-line py-2">
-          <button type="button" aria-expanded={comingOpen} aria-controls={listId} aria-label="Coming Soon menu" onClick={() => setComingOpen(o => !o)} className={item(comingActive, collapsed)}>
-            {comingActive && (collapsed || !comingOpen) && <Mark />}
-            <Clock3 size={16} strokeWidth={1.6} className={cn('shrink-0', comingActive ? 'text-brand' : 'text-faint')} />
-            {!collapsed && <>Coming Soon<ChevronDown size={14} className={cn('ml-auto text-faint transition-transform duration-150', comingOpen && 'rotate-180')} /></>}
+      <div className={cn('flex h-16 items-center border-b border-line px-4', collapsed && 'justify-center px-0')}><Logo small={collapsed} /></div>
+      <nav className={cn('flex-1 space-y-0.5 px-3 py-4', collapsed ? '[&>span]:flex' : 'overflow-y-auto')} aria-label="Primary">
+        {nav.slice(0, 3).map(n => {
+          const link = (
+            <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={onNavigate}
+              className={({ isActive }) => cn('group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors duration-150', collapsed && 'justify-center px-0', isActive ? 'text-ink' : 'text-mute hover:bg-elev/50 hover:text-ink')}>
+              {({ isActive }) => (
+                <>
+                  {isActive && <motion.span layoutId={`nav-active-${collapsed}`} className="absolute inset-0 rounded-lg bg-brand/12 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r before:bg-brand" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
+                  <n.icon size={17} strokeWidth={1.75} className={cn('relative shrink-0', isActive && 'text-brand')} />
+                  {!collapsed && <span className="relative truncate">{n.label}</span>}
+                  {!collapsed && (n as { demo?: boolean }).demo && <span className="relative ml-auto rounded bg-warn/15 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-warn" title="This page still shows simulated demo data">DEMO</span>}
+                </>
+              )}
+            </NavLink>
+          )
+          return collapsed ? <Tooltip key={n.to} text={n.label}><div className="w-full">{link}</div></Tooltip> : link
+        })}
+        <div className={cn('relative !my-3 border-y border-line/70 py-2')}>
+          <button type="button" aria-expanded={comingOpen} aria-controls={`coming-soon-${collapsed ? 'collapsed' : 'expanded'}`} aria-label="Coming Soon menu" onClick={() => setComingOpen(open => !open)}
+            className={cn('group relative flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors duration-150', collapsed && 'justify-center px-0', comingActive ? 'text-ink' : 'text-mute hover:bg-elev/50 hover:text-ink')}>
+            {comingActive && <motion.span layoutId={`nav-active-${collapsed}`} className="absolute inset-0 rounded-lg bg-brand/12 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r before:bg-brand" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}
+            <Clock3 size={17} strokeWidth={1.75} className={cn('relative shrink-0', comingActive && 'text-brand')} />
+            {!collapsed && <><span className="relative truncate">Coming Soon</span><span className="relative ml-auto num rounded border border-line bg-elev/60 px-1.5 py-px text-[10px] font-medium text-mute">7</span><ChevronDown size={14} className={cn('relative transition-transform', comingOpen && 'rotate-180')} /></>}
           </button>
-          <AnimatePresence initial={false}>{comingOpen && (
-            <motion.div id={listId} initial={collapsed ? { opacity: 0 } : { opacity: 0, height: 0 }} animate={collapsed ? { opacity: 1 } : { opacity: 1, height: 'auto' }} exit={collapsed ? { opacity: 0 } : { opacity: 0, height: 0 }} transition={{ duration: 0.16, ease: 'easeOut' }}
-              className={collapsed ? 'popover absolute left-full top-0 z-50 ml-2 w-56 py-1.5' : 'overflow-hidden'}>
-              {comingSoon.map(i => (
-                <NavLink key={i.to} to={i.to} end={i.to === '/'} onClick={() => { if (collapsed) setComingOpen(false); onNavigate?.() }}
-                  className={({ isActive }) => cn('relative flex h-8 items-center text-[13px] transition-colors duration-150', collapsed ? 'px-4' : 'pl-12 pr-5', isActive ? 'font-medium text-ink' : 'text-mute hover:text-ink')}>
-                  {({ isActive }) => <>{isActive && <Mark />}{i.label}</>}
-                </NavLink>
-              ))}
-            </motion.div>
-          )}</AnimatePresence>
+          <AnimatePresence initial={false}>{comingOpen && <motion.div initial={collapsed ? { opacity: 0, x: -4 } : { opacity: 0, height: 0 }} animate={collapsed ? { opacity: 1, x: 0 } : { opacity: 1, height: 'auto' }} exit={collapsed ? { opacity: 0, x: -4 } : { opacity: 0, height: 0 }} transition={{ duration: 0.18, ease: 'easeOut' }} id={`coming-soon-${collapsed ? 'collapsed' : 'expanded'}`} className={cn('space-y-0.5', collapsed ? 'glass absolute left-full top-0 z-50 ml-3 w-60 rounded-xl border border-line p-1.5' : 'ml-[18px] mt-1 overflow-hidden border-l border-line pl-1.5')}>
+            {comingSoon.map(item => {
+              const ItemIcon = item.icon
+              return <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={() => { setComingOpen(false); onNavigate?.() }}
+                className={({ isActive }) => cn('flex items-center gap-2 rounded-lg px-2 py-[7px] text-[12.5px] transition-colors duration-150', isActive ? 'bg-brand/12 font-medium text-ink' : 'text-mute hover:bg-line/40 hover:text-ink')}>
+                <ItemIcon size={14} strokeWidth={1.75} className="shrink-0" /><span className="min-w-0 flex-1 truncate">{item.label}</span><span className="text-[10px] font-medium text-mute/80">Soon</span>
+              </NavLink>
+            })}
+          </motion.div>}</AnimatePresence>
         </div>
-        {link(nav[3])}
+        {nav.slice(3).map(n => {
+          const Icon = n.icon
+          return <NavLink key={n.to} to={n.to} onClick={onNavigate}
+            className={({ isActive }) => cn('group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors duration-150', collapsed && 'justify-center px-0', isActive ? 'text-ink' : 'text-mute hover:bg-elev/50 hover:text-ink')}>
+            {({ isActive }) => <>{isActive && <motion.span layoutId={`nav-active-${collapsed}`} className="absolute inset-0 rounded-lg bg-brand/12 before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r before:bg-brand" transition={{ type: 'spring', stiffness: 380, damping: 34 }} />}<Icon size={17} strokeWidth={1.75} className={cn('relative shrink-0', isActive && 'text-brand')} />{!collapsed && <span className="relative truncate">{n.label}</span>}</>}
+          </NavLink>
+        })}
       </nav>
-      <div className={cn('shrink-0 border-t border-line py-4', collapsed ? 'flex justify-center' : 'px-5')}>
-        {collapsed ? <span className="num text-mute" title={settings.name}>{initials(settings.name)}</span>
-          : <><div className="truncate text-sm font-medium">{settings.name}</div><div className="mt-0.5 truncate text-[13px] text-mute">{settings.role || settings.email}</div></>}
+      <div className={cn('border-t border-line p-3', collapsed && 'flex justify-center')}>
+        <div className={cn('flex items-center gap-3 rounded-lg p-2', !collapsed && 'border border-line/70 bg-card/60')}>
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">{settings.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</div>
+          {!collapsed && <div className="min-w-0"><div className="truncate text-sm font-semibold">{settings.name}</div><div className="truncate text-xs text-mute">{settings.role}</div></div>}
+        </div>
       </div>
     </>
   )
@@ -88,20 +108,9 @@ function GlobalSearch() {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const { selectLive, settings, toast } = useApp()
+  const { selectStock, toast } = useApp()
   const nav = useNavigate()
-  const [results, setResults] = useState<SymbolHit[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
-  useEffect(() => {
-    const t = q.trim()
-    setResults([]); setErr(null)
-    if (!t) { setBusy(false); return }
-    setBusy(true)
-    let live = true
-    const id = setTimeout(() => api.searchStocks(t)
-      .then(r => { if (live) setResults([...r.results].sort((a, b) => Number(b.exchange === settings.exchange) - Number(a.exchange === settings.exchange)).slice(0, 6)) })
-      .catch(e => { if (live) setErr((e as Error).message) }).finally(() => { if (live) setBusy(false) }), 350)
-    return () => { live = false; clearTimeout(id) }
-  }, [q, settings.exchange])
+  const results = useMemo(() => q.trim() ? stocks.filter(s => (s.name + s.symbol).toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [], [q])
   useEffect(() => {
     const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); ref.current?.querySelector('input')?.focus() } }
@@ -109,18 +118,18 @@ function GlobalSearch() {
     return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
   }, [])
   return (
-    <div ref={ref} className="relative w-full max-w-sm">
-      <Search size={15} className="absolute left-0 top-1/2 -translate-y-1/2 text-faint" />
-      <input className="h-9 w-full border-b border-transparent bg-transparent pl-6 pr-14 text-sm outline-none transition-colors duration-150 placeholder:text-mute focus:border-brand" placeholder="Search stocks" value={q} onChange={e => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={e => e.key === 'Escape' && setOpen(false)} aria-label="Global stock search" />
-      <kbd className="num pointer-events-none absolute right-0 top-1/2 hidden -translate-y-1/2 !text-xs text-mute md:block">Ctrl K</kbd>
+    <div ref={ref} className="relative w-full max-w-md">
+      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-mute" />
+      <input className="input pl-9 pr-14" placeholder="Search stocks, e.g. TCS or Reliance" value={q} onChange={e => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} aria-label="Global stock search" />
+      <kbd className="absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-line px-1.5 py-0.5 text-[10px] font-semibold text-mute sm:block">Ctrl K</kbd>
       {open && q && (
-        <div className="popover absolute z-50 mt-1.5 w-full min-w-[260px] py-1.5">
-          {results.length === 0 && <div className="px-3.5 py-3 text-sm text-mute">{busy ? 'Searching…' : err ?? `No matches for “${q}”`}</div>}
+        <div className="glass absolute z-50 mt-2 w-full rounded-xl border border-line p-1.5 shadow-pop">
+          {results.length === 0 && <div className="px-3 py-4 text-center text-sm text-mute">No matches for “{q}” in demo universe</div>}
           {results.map(s => (
-            <button key={s.exchange + s.symbol} className="flex w-full items-baseline justify-between gap-4 px-3.5 py-2 text-left hover:bg-line/60"
-              onClick={() => { selectLive({ symbol: s.symbol, exchange: s.exchange, name: s.name }); setOpen(false); setQ(''); toast({ kind: 'info', title: `${s.name} selected`, body: `${s.exchange}:${s.symbol}` }); nav('/stocks') }}>
-              <span className="min-w-0"><span className="block truncate text-sm">{s.name}</span><span className="text-[13px] text-mute">{[s.country, s.currency].filter(Boolean).join(', ')}</span></span>
-              <span className="num shrink-0 text-[13px] text-mute">{s.exchange}:{s.symbol}</span>
+            <button key={s.symbol} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-elev"
+              onClick={() => { selectStock(s.symbol); setOpen(false); setQ(''); toast({ kind: 'info', title: `${s.name} selected`, body: `${s.exchange}:${s.symbol}` }); nav('/stocks') }}>
+              <div><div className="text-sm font-semibold">{s.name}</div><div className="text-xs text-mute">{s.sector}</div></div>
+              <span className="num rounded bg-elev px-1.5 py-0.5 text-[11px] font-semibold text-mute">{s.exchange}:{s.symbol}</span>
             </button>
           ))}
         </div>
@@ -134,45 +143,51 @@ function Topbar() {
   const unread = notifications.filter(n => n.unread).length
   const auth = useAuth()
   const nav = useNavigate()
-  const { pathname } = useLocation()
-  const dark = settings.theme === 'dark'
   return (
-    <header className="sticky top-0 z-40 flex h-[68px] shrink-0 items-center gap-3 border-b border-line bg-bg px-4 sm:px-6 lg:px-10">
-      <button className="btn-icon -ml-2 lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={18} /></button>
+    <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-line bg-panel/95 px-4 backdrop-blur-sm lg:px-6">
+      <button className="btn-ghost !p-2 lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={18} /></button>
       <GlobalSearch />
-      <div className="ml-auto flex items-center gap-0.5">
-        <span className="mr-4 hidden whitespace-nowrap text-[13px] text-mute xl:block">{SAMPLE_PAGES.includes(pathname) ? <span className="text-warn">Preview page with sample data</span> : 'Daily market data, may be delayed'}</span>
-        <button className="btn-icon" aria-label="Toggle theme" title={dark ? 'Use the light theme' : 'Use the dark theme'} onClick={() => updateSettings({ theme: dark ? 'light' : 'dark' })}>{dark ? <Sun size={17} strokeWidth={1.6} /> : <Moon size={17} strokeWidth={1.6} />}</button>
-        <Dropdown width="w-[min(20rem,calc(100vw-2rem))]" trigger={() => (
-          <button className="btn-icon relative" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}><Bell size={17} strokeWidth={1.6} />{unread > 0 && <span className="absolute right-2 top-2 h-[7px] w-[7px] rounded-full bg-brand" />}</button>
+      <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+        <div className="hidden items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-warn xl:flex" title="This platform uses simulated data only">
+          <span className="h-1.5 w-1.5 rounded-full bg-warn" />Market status: <b>DEMO MODE</b> · simulated
+        </div>
+        <button className="btn-ghost !p-2" aria-label="Toggle theme" onClick={() => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>
+          {settings.theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+        </button>
+        <Dropdown width="w-80" trigger={() => (
+          <button className="btn-ghost relative !p-2" aria-label="Notifications"><Bell size={17} />{unread > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-down px-1 text-[10px] font-semibold text-white">{unread}</span>}</button>
         )}>
           {() => (
             <div>
-              <div className="flex items-baseline justify-between px-3.5 pb-1.5 pt-1"><span className="text-sm font-medium">Notifications</span>{unread > 0 && <button className="btn-text" onClick={e => { e.stopPropagation(); markAllRead() }}>Mark all read</button>}</div>
-              {notifications.length === 0 && <p className="px-3.5 pb-2 pt-1 text-[13px] leading-relaxed text-mute">Nothing yet. Finished PDF readings and backtests from this visit appear here.</p>}
+              <div className="flex items-center justify-between px-3 py-2"><span className="text-sm font-semibold">Notifications</span><button className="text-xs font-semibold text-brand" onClick={e => { e.stopPropagation(); markAllRead() }}>Mark all read</button></div>
               {notifications.map(n => (
-                <div key={n.id} className="flex gap-3 border-t border-line px-3.5 py-2.5">
-                  <div className="min-w-0"><div className={cn('text-sm', n.unread && 'font-medium')}>{n.title}</div><div className="text-[13px] text-mute">{n.body}</div></div><span className="num ml-auto shrink-0 !text-xs text-mute">{ago(n.at)}</span>
+                <div key={n.id} className="flex gap-3 rounded-lg px-3 py-2.5 hover:bg-elev">
+                  <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.unread ? 'bg-brand' : 'bg-line')} />
+                  <div className="min-w-0"><div className="text-sm font-semibold">{n.title}</div><div className="text-xs text-mute">{n.body}</div></div>
+                  <span className="ml-auto text-[11px] text-mute">{n.time}</span>
                 </div>
               ))}
             </div>
           )}
         </Dropdown>
-        <Dropdown width="w-56" trigger={() => <button className="btn-icon" aria-label="Help center"><CircleHelp size={17} strokeWidth={1.6} /></button>}>
+        <Dropdown width="w-60" trigger={() => <button className="btn-ghost !p-2" aria-label="Help center"><HelpCircle size={17} /></button>}>
           {close => (<>
-            <MenuItem onClick={() => { close(); toast({ kind: 'info', title: 'Getting started', body: 'Upload a PDF, check the rules it found, confirm them, then run a backtest.' }) }}>Getting started guide</MenuItem>
-            <MenuItem onClick={() => { close(); toast({ kind: 'info', title: 'PDF formatting tips', body: 'Write one rule per line with exact numbers, such as “Buy when the 14-day RSI is below 30”.' }) }}>PDF formatting tips</MenuItem>
-            <MenuItem onClick={() => { close(); toast({ kind: 'info', title: 'Support is not available yet', body: 'A contact address has not been set up.' }) }}>Contact support</MenuItem>
+            <MenuItem icon={<BookOpen size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'Getting started guide', body: 'Opens in the real product (demo).' }) }}>Getting started guide</MenuItem>
+            <MenuItem icon={<FileText size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'PDF formatting tips', body: 'Opens in the real product (demo).' }) }}>PDF formatting tips</MenuItem>
+            <MenuItem icon={<HelpCircle size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'Support', body: 'Contact form arrives in a later part.' }) }}>Contact support</MenuItem>
           </>)}
         </Dropdown>
         <Dropdown width="w-60" trigger={() => (
-          <button className="ml-1.5 flex h-8 w-8 items-center justify-center !rounded-full border border-faint text-xs font-medium transition-colors duration-150 hover:border-ink" aria-label="Profile menu">{initials(settings.name)}</button>
+          <button className="flex items-center gap-2 rounded-lg border border-line bg-elev/40 py-1 pl-1 pr-2.5 hover:bg-elev" aria-label="Profile menu">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{settings.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
+            <span className="hidden text-sm font-semibold md:block">{settings.name.split(' ')[0]}</span>
+          </button>
         )}>
           {close => (<>
-            <div className="px-3.5 pb-1 pt-1"><div className="truncate text-sm font-medium">{settings.name}</div><div className="truncate text-[13px] text-mute">{settings.email}</div></div>
-            <MenuRule />
-            <MenuItem onClick={() => { close(); nav('/settings') }}>Profile and settings</MenuItem>
-            <MenuItem onClick={() => { close(); auth.signOut() }}>Sign out</MenuItem>
+            <div className="px-3 py-2"><div className="text-sm font-semibold">{settings.name}</div><div className="truncate text-xs text-mute">{settings.email}</div></div>
+            <div className="my-1 h-px bg-line" />
+            <MenuItem icon={<User size={15} />} onClick={() => { close(); nav('/settings') }}>Profile & settings</MenuItem>
+            <MenuItem icon={<LogOut size={15} />} danger onClick={() => { close(); auth.signOut() }}>Sign out</MenuItem>
           </>)}
         </Dropdown>
       </div>
@@ -181,38 +196,42 @@ function Topbar() {
 }
 
 export default function AppShell() {
-  const { collapsed, setCollapsed, mobileNav, setMobileNav } = useApp()
+  const { collapsed, setCollapsed, mobileNav, setMobileNav, reduceMotion } = useApp()
   const loc = useLocation()
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
-  useEffect(() => {
-    if (!mobileNav) return
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && setMobileNav(false)
-    document.addEventListener('keydown', k)
-    return () => document.removeEventListener('keydown', k)
-  }, [mobileNav, setMobileNav])
   return (
-    <div className="flex min-h-screen">
-      <aside className={cn('sticky top-0 z-50 hidden h-screen shrink-0 flex-col bg-side transition-[width] duration-200 lg:flex', collapsed ? 'w-[64px]' : 'w-[232px]')}>
-        <SidebarBody key={String(collapsed)} collapsed={collapsed} />
-        <button onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} className={cn('btn-icon absolute top-[17px]', collapsed ? 'left-full ml-0.5 opacity-60 hover:opacity-100' : 'right-2')}>{collapsed ? <ChevronsRight size={15} /> : <ChevronsLeft size={15} />}</button>
+    <div className="relative flex min-h-screen">
+      {!reduceMotion && <Particles />}
+      <div className="pointer-events-none fixed inset-0 -z-0">
+        <div className="absolute inset-x-0 top-0 h-[360px] bg-gradient-to-b from-panel to-transparent" />
+      </div>
+      <aside className={cn('sticky top-0 z-30 hidden h-screen shrink-0 flex-col border-r border-line bg-panel transition-[width] duration-300 lg:flex', collapsed ? 'w-[76px]' : 'w-64')}>
+        <SidebarBody collapsed={collapsed} />
+        <button onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="absolute -right-3 top-[72px] flex h-6 w-6 items-center justify-center rounded-full border border-line bg-elev text-mute hover:text-ink">
+          {collapsed ? <ChevronsRight size={13} /> : <ChevronsLeft size={13} />}
+        </button>
       </aside>
       <AnimatePresence>
         {mobileNav && (
-          <div className="fixed inset-0 z-[80] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-            <motion.div className="absolute inset-0 bg-scrim/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} onClick={() => setMobileNav(false)} />
-            <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ duration: 0.2, ease: [0.2, 0.7, 0.2, 1] }} className="absolute left-0 top-0 flex h-full w-[272px] flex-col bg-side">
-              <button className="btn-icon absolute right-3 top-[17px]" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={18} /></button>
+          <div className="fixed inset-0 z-[80] lg:hidden">
+            <motion.div className="absolute inset-0 bg-black/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMobileNav(false)} />
+            <motion.aside initial={{ x: '-100%' }} animate={{ x: 0 }} exit={{ x: '-100%' }} transition={{ type: 'spring', stiffness: 320, damping: 36 }} className="absolute left-0 top-0 flex h-full w-72 flex-col bg-panel">
+              <button className="absolute right-3 top-4 text-mute" onClick={() => setMobileNav(false)} aria-label="Close navigation"><X size={18} /></button>
               <SidebarBody collapsed={false} onNavigate={() => setMobileNav(false)} />
             </motion.aside>
           </div>
         )}
       </AnimatePresence>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="mx-auto w-full max-w-[1240px] flex-1 px-4 pb-14 pt-9 sm:px-6 lg:px-10"><ErrorBoundary key={loc.pathname}><Outlet /></ErrorBoundary></main>
-        <footer className="border-t border-line px-4 py-5 sm:px-6 lg:px-10"><p className="max-w-[90ch] text-[13px] leading-relaxed text-mute">
-          {SAMPLE_PAGES.includes(loc.pathname) ? 'The figures on this page are sample data, not results.' : 'Historical simulations on daily prices from Twelve Data, which may be delayed. Past results do not predict future returns. Not investment advice.'}
-        </p></footer>
+        <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 lg:px-8 lg:py-8">
+          {/* Fade only: a transform here would trap fixed drawers and dialogs inside the page. */}
+          <motion.div key={loc.pathname} style={{ willChange: 'auto' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}><Outlet /></motion.div>
+        </main>
+        <footer className="border-t border-line px-6 py-4 text-center text-xs text-mute">
+          Quantora · Part 1 frontend prototype · all figures are <b className="text-warn">simulated demo data</b>, not investment advice.
+        </footer>
       </div>
       <ToastHost />
     </div>

@@ -40,38 +40,6 @@ export function rsi(closes: number[], n = 14): Series {
   return out
 }
 
-/**
- * Standard MACD(12, 26, 9): line = EMA(12) - EMA(26); signal = EMA(9) of the line; histogram = line - signal.
- * Every EMA is seeded with the simple average of its first n values, so the line starts at bar 26 and the signal at bar 34.
- */
-export function macdSeries(closes: number[], fast = 12, slow = 26, signalN = 9): { line: Series; signal: Series; hist: Series } {
-  const line = macd(closes, fast, slow)
-  const first = line.findIndex(v => v !== null)
-  const signal: Series = new Array(closes.length).fill(null)
-  if (first >= 0) ema(line.slice(first) as number[], signalN).forEach((v, i) => { signal[first + i] = v })
-  return { line, signal, hist: line.map((v, i) => (v === null || signal[i] === null ? null : v - signal[i]!)) }
-}
-
-/** Highest high / lowest low of the previous n bars, not counting the current one. */
-export function priorExtreme(candles: { high: number; low: number }[], n: number, kind: 'high' | 'low'): Series {
-  return candles.map((_, i) => {
-    if (i < n) return null
-    let x = kind === 'high' ? -Infinity : Infinity
-    for (let j = i - n; j < i; j++) x = kind === 'high' ? Math.max(x, candles[j].high) : Math.min(x, candles[j].low)
-    return x
-  })
-}
-
-/** Volume divided by the average volume of the previous n bars. Null when any of them has no volume. */
-export function relativeVolume(volumes: (number | null)[], n: number): Series {
-  return volumes.map((v, i) => {
-    if (i < n || v === null) return null
-    let sum = 0
-    for (let j = i - n; j < i; j++) { const x = volumes[j]; if (x === null) return null; sum += x }
-    return sum > 0 ? v / (sum / n) : null
-  })
-}
-
 /** MACD line (12-period EMA minus 26-period EMA). */
 export function macd(closes: number[], fast = 12, slow = 26): Series {
   const a = ema(closes, fast), b = ema(closes, slow)

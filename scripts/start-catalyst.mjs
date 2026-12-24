@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 try {
   for (const line of readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
     const match = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/)
-    if (match && /^(PYTHON_EXECUTABLE|CATALYST_[A-Z_]+)$/.test(match[1]) && process.env[match[1]] === undefined) {
+    if (match && ['PYTHON_EXECUTABLE', 'CATALYST_MODEL', 'CATALYST_CORE_URL', 'CATALYST_CORE_TOKEN'].includes(match[1]) && process.env[match[1]] === undefined) {
       process.env[match[1]] = match[2].replace(/^['"]|['"]$/g, '')
     }
   }

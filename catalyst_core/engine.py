@@ -1,5 +1,4 @@
 from __future__ import annotations
-from .parser import VOLUME_MULTIPLE
 from .schemas import Candle, Rule
 
 def ema(values: list[float], period: int) -> list[float | None]:
@@ -45,34 +44,28 @@ def macd(values: list[float], fast: int = 12, slow: int = 26, signal: int = 9):
 def compare(actual: float, op: str, required: float) -> bool:
     return {"<": actual < required, "<=": actual <= required, ">": actual > required, ">=": actual >= required, "==": actual == required}[op]
 
-def _series_value(metric: str, period: int | None, candles: list[Candle], index: int) -> float | None:
-    """Value of one metric at `index`, using nothing after it."""
-    past = candles[:index + 1]
-    close = [c.close for c in past]
-    if metric == "close": return close[index]
-    if metric == "volume": return past[index].volume
-    if metric == "ema": return ema(close, period)[index] if period else None
-    if metric == "sma": return sum(close[index-period+1:index+1]) / period if period and index >= period-1 else None
-    if metric == "rsi": return rsi(close, period or 14)[index]
-    if metric in {"macd", "macd_signal", "macd_hist"}: return macd(close)[("macd", "macd_signal", "macd_hist").index(metric)][index]
-    if metric in {"highest_high", "lowest_low"}:
-        if not period or index < period: return None
-        window = past[index-period:index]  # the previous sessions, excluding this one
-        return max(c.high for c in window) if metric == "highest_high" else min(c.low for c in window)
-    return None
-
 def evaluate(rule: Rule, candles: list[Candle], index: int) -> dict:
     if not rule.verified: return {"status": "UNVERIFIED", "matched": False, "reason": "Rule requires user verification."}
     if index < 0 or index >= len(candles): return {"status": "NO_MATCH", "matched": False, "reason": "Index is outside price data."}
-    if rule.metric not in {"close", "volume", "ema", "sma", "rsi", "macd", "macd_signal", "macd_hist"}:
-        return {"status": "NO_MATCH", "matched": False, "reason": "Metric requires fundamentals or trade-state context."}
-    actual, required = _series_value(rule.metric, rule.period, candles, index), rule.value
-    if rule.metric == "volume" and rule.value_unit == VOLUME_MULTIPLE:
-        n = rule.period or 20
-        average = sum(c.volume for c in candles[index-n:index]) / n if index >= n else 0
-        actual = candles[index].volume / average if average > 0 else None
+    close = [c.close for c in candles]
+    p = rule.period or 14
+    if rule.metric == "close": actual = close[index]
+    elif rule.metric == "volume": actual = candles[index].volume
+    elif rule.metric == "ema": actual = ema(close, p)[index]
+    elif rule.metric == "sma": actual = sum(close[index-p+1:index+1]) / p if index >= p-1 else None
+    elif rule.metric == "rsi": actual = rsi(close, p)[index]
+    elif rule.metric == "macd": actual = macd(close)[0][index]
+    else: return {"status": "NO_MATCH", "matched": False, "reason": "Metric requires fundamentals or trade-state context."}
+    required = rule.value
     if rule.compare_metric:
-        required = _series_value(rule.compare_metric, rule.compare_period or rule.period, candles, index)
+        cmp_period = rule.compare_period or rule.period or 14
+        if rule.compare_metric == "close": reference = close[index]
+        elif rule.compare_metric == "volume": reference = candles[index].volume
+        elif rule.compare_metric == "ema": reference = ema(close, cmp_period)[index]
+        elif rule.compare_metric == "sma": reference = sum(close[index-cmp_period+1:index+1]) / cmp_period if index >= cmp_period-1 else None
+        elif rule.compare_metric == "rsi": reference = rsi(close, cmp_period)[index]
+        else: reference = macd(close)[0][index]
+        required = reference
     if actual is None or rule.operator is None or required is None:
         return {"status": "NO_MATCH", "matched": False, "reason": "Insufficient data or incomplete rule."}
     matched = compare(actual, rule.operator, required)

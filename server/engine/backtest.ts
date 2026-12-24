@@ -7,21 +7,19 @@ export interface BacktestParams {
   targetPct: number; stopPct: number; maxHoldDays: number | null
   commissionPct: number   // per side, % of trade value
   slippagePct: number     // per side, adverse, % of price
-  chargesPct?: number     // per side, statutory taxes and exchange charges, % of trade value
   ambiguousBar: 'stop' | 'target'  // outcome when one candle touches both levels
 }
 export type TradeOutcome = 'Target Hit' | 'Stop Loss' | 'Time Exit' | 'Signal Exit' | 'End of Data'
 export interface BtTrade {
   tradeNo: number; entryDate: string; exitDate: string; entryPrice: number; exitPrice: number
   targetPrice: number; stopPrice: number; quantity: number; fees: number; pnl: number; returnPct: number
-  outcome: TradeOutcome; holdDays: number; holdBars?: number; bothHitSameBar: boolean
+  outcome: TradeOutcome; holdDays: number; bothHitSameBar: boolean
 }
 export interface BtMetrics {
   totalTrades: number; winningTrades: number; losingTrades: number; breakevenTrades: number
   winRate: number; lossRate: number; targetHitRate: number; stopHitRate: number
   netPnl: number; avgProfit: number; avgLoss: number; maxDrawdown: number; maxDrawdownPct: number
-  riskReward: number | null; profitFactor: number | null;  // null when there were no losing trades to compare with
-  totalFees: number; returnPct: number; finalEquity: number
+  riskReward: number; profitFactor: number; totalFees: number; returnPct: number; finalEquity: number
 }
 export interface BtResult { trades: BtTrade[]; metrics: BtMetrics; equity: { date: string; equity: number }[]; warnings: string[]; skippedRules: string[]; usedRules: string[] }
 
@@ -34,7 +32,7 @@ export function validateParams(p: BacktestParams): string | null {
   if (!(p.targetPct > 0 && p.targetPct <= 1000)) return 'Target % must be positive.'
   if (!(p.stopPct > 0 && p.stopPct < 100)) return 'Stop-loss % must be between 0 and 100.'
   if (p.maxHoldDays !== null && !(p.maxHoldDays >= 1)) return 'Max holding days must be at least 1.'
-  if (p.commissionPct < 0 || p.commissionPct > 5 || p.slippagePct < 0 || p.slippagePct > 5 || (p.chargesPct ?? 0) < 0 || (p.chargesPct ?? 0) > 5) return 'Costs must be between 0 and 5%.'
+  if (p.commissionPct < 0 || p.commissionPct > 5 || p.slippagePct < 0 || p.slippagePct > 5) return 'Costs must be between 0 and 5%.'
   if (p.start > p.end) return 'Start date must be on or before end date.'
   return null
 }
@@ -50,7 +48,7 @@ export function runBacktest(candles: Candle[], rules: RuleInput[], p: BacktestPa
   if (bad) throw new Error(bad)
   const warnings: string[] = []
   const entry = signalSeries(rules, candles, ['entry', 'filter'])
-  const exit = signalSeries(rules, candles, ['exit'], 'any')
+  const exit = signalSeries(rules, candles, ['exit'])
   const skippedRules = [...entry.skipped, ...exit.skipped].map(r => r.original_text)
   if (!entry.used.length) warnings.push('No technical entry rules could be evaluated, so no trades were generated. Fundamental rules are not used in backtests because only the latest snapshot is available (using it would introduce look-ahead bias).')
   if (skippedRules.length) warnings.push(`${skippedRules.length} rule(s) were not used in the backtest (fundamental, ambiguous-unacknowledged or unsupported).`)
@@ -61,7 +59,7 @@ export function runBacktest(candles: Candle[], rules: RuleInput[], p: BacktestPa
   let pos: { qty: number; entryFill: number; entryIdx: number; target: number; stop: number; entryFee: number } | null = null
   let pendingEntry = false, pendingExit = false
   const first = candles.findIndex(c => c.date >= p.start)
-  const slip = p.slippagePct / 100, com = (p.commissionPct + (p.chargesPct ?? 0)) / 100
+  const slip = p.slippagePct / 100, com = p.commissionPct / 100
 
   const close = (i: number, rawPrice: number, outcome: TradeOutcome, both = false) => {
     const pp = pos!
@@ -70,7 +68,7 @@ export function runBacktest(candles: Candle[], rules: RuleInput[], p: BacktestPa
     cash += pp.qty * fill - exitFee
     const fees = pp.entryFee + exitFee
     const pnl = (fill - pp.entryFill) * pp.qty - fees
-    trades.push({ tradeNo: trades.length + 1, entryDate: candles[pp.entryIdx].date, exitDate: candles[i].date, entryPrice: r2(pp.entryFill), exitPrice: r2(fill), targetPrice: r2(pp.target), stopPrice: r2(pp.stop), quantity: pp.qty, fees: r2(fees), pnl: r2(pnl), returnPct: r2((pnl / (pp.entryFill * pp.qty)) * 100), outcome, holdDays: day(candles[pp.entryIdx].date, candles[i].date), holdBars: i - pp.entryIdx + 1, bothHitSameBar: both })
+    trades.push({ tradeNo: trades.length + 1, entryDate: candles[pp.entryIdx].date, exitDate: candles[i].date, entryPrice: r2(pp.entryFill), exitPrice: r2(fill), targetPrice: r2(pp.target), stopPrice: r2(pp.stop), quantity: pp.qty, fees: r2(fees), pnl: r2(pnl), returnPct: r2((pnl / (pp.entryFill * pp.qty)) * 100), outcome, holdDays: day(candles[pp.entryIdx].date, candles[i].date), bothHitSameBar: both })
     pos = null
   }
 
@@ -128,7 +126,7 @@ export function computeMetrics(trades: BtTrade[], equity: { equity: number }[], 
     winRate: pct(wins.length), lossRate: pct(losses.length),
     targetHitRate: pct(trades.filter(t => t.outcome === 'Target Hit').length), stopHitRate: pct(trades.filter(t => t.outcome === 'Stop Loss').length),
     netPnl: r2(net), avgProfit: r2(avgProfit), avgLoss: r2(avgLoss), maxDrawdown: r2(dd), maxDrawdownPct: r2(ddPct),
-    riskReward: avgLoss ? r2(avgProfit / avgLoss) : null, profitFactor: grossLoss ? r2(grossWin / grossLoss) : null,
+    riskReward: avgLoss ? r2(avgProfit / avgLoss) : 0, profitFactor: grossLoss ? r2(grossWin / grossLoss) : 0,
     totalFees: r2(trades.reduce((a, t) => a + t.fees, 0)), returnPct: r2((net / capital) * 100), finalEquity: r2(capital + net),
   }
 }

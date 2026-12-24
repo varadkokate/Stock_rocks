@@ -24,4 +24,4 @@ def test_local_parser_matches_manual_demo_pdf_rules_without_loading_llm():
         text, _ = extract_pdf((data / row["pdf"]).read_bytes(), ocr=False)
         result = score(row["expected"], [rule.model_dump() for rule in extract_rules(text).rules])
         for key in totals: totals[key] += result[key]
-    assert totals == {"tp": 13, "fp": 0, "fn": 0}
+    assert totals == {"tp": 12, "fp": 0, "fn": 0}
