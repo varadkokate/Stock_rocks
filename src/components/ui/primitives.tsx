@@ -123,11 +123,11 @@ export function Select<T extends string | number>({ value, onChange, options, cl
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return <div><label className="label">{label}</label>{children}{hint && <p className="mt-1 text-[11px] text-mute">{hint}</p>}</div>
 }
-export function NumberField({ label, value, onChange, suffix, step = 1, min = 0, max }: { label: string; value: number; onChange: (n: number) => void; suffix?: string; step?: number; min?: number; max?: number }) {
+export function NumberField({ label, value, onChange, suffix, step = 1, min = 0, max, hint }: { label: string; value: number; onChange: (n: number) => void; suffix?: string; step?: number; min?: number; max?: number; hint?: string }) {
   return (
-    <Field label={label}>
+    <Field label={label} hint={hint}>
       <div className="relative">
-        <input type="number" className="input num pr-10" value={value} step={step} min={min} max={max} onChange={e => onChange(Number(e.target.value))} />
+        <input type="number" aria-label={label} className="input num pr-10" value={value} step={step} min={min} max={max} onChange={e => onChange(Number(e.target.value))} />
         {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-mute">{suffix}</span>}
       </div>
     </Field>

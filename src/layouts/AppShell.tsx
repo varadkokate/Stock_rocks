@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -7,7 +7,8 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
-import { stocks } from '../data/mock'
+import { ErrorBoundary } from '../components/ErrorBoundary'
+import { api, type SymbolHit } from '../lib/api'
 import { Dropdown, MenuItem, Tooltip } from '../components/ui/primitives'
 import { ToastHost } from '../components/ui/overlays'
 import { Particles } from '../components/Particles'
@@ -29,6 +30,11 @@ const comingSoon = [
   { to: '/trades', label: 'Trade History', icon: History },
   { to: '/reports', label: 'Reports', icon: FileText },
 ]
+
+/** These pages still show sample figures. Everything else uses the user's own data. */
+const SAMPLE_PAGES = ['/', '/analytics', '/trades', '/reports']
+const initials = (name: string) => name.trim().split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase() || '?'
+const ago = (t: number) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'now' : m < 60 ? `${m}m` : `${Math.floor(m / 60)}h` }
 
 export function Logo({ small }: { small?: boolean }) {
   return (
@@ -96,8 +102,8 @@ function SidebarBody({ collapsed, onNavigate }: { collapsed: boolean; onNavigate
       </nav>
       <div className={cn('border-t border-line p-3', collapsed && 'flex justify-center')}>
         <div className={cn('flex items-center gap-3 rounded-lg p-2', !collapsed && 'border border-line/70 bg-card/60')}>
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">{settings.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</div>
-          {!collapsed && <div className="min-w-0"><div className="truncate text-sm font-semibold">{settings.name}</div><div className="truncate text-xs text-mute">{settings.role}</div></div>}
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">{initials(settings.name)}</div>
+          {!collapsed && <div className="min-w-0"><div className="truncate text-sm font-semibold">{settings.name}</div><div className="truncate text-xs text-mute">{settings.role || settings.email}</div></div>}
         </div>
       </div>
     </>
@@ -108,9 +114,20 @@ function GlobalSearch() {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
-  const { selectStock, toast } = useApp()
+  const { selectLive, settings, toast } = useApp()
   const nav = useNavigate()
-  const results = useMemo(() => q.trim() ? stocks.filter(s => (s.name + s.symbol).toLowerCase().includes(q.toLowerCase())).slice(0, 6) : [], [q])
+  const [results, setResults] = useState<SymbolHit[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    const t = q.trim()
+    setResults([]); setErr(null)
+    if (!t) { setBusy(false); return }
+    setBusy(true)
+    let live = true
+    const id = setTimeout(() => api.searchStocks(t)
+      .then(r => { if (live) setResults([...r.results].sort((a, b) => Number(b.exchange === settings.exchange) - Number(a.exchange === settings.exchange)).slice(0, 6)) })
+      .catch(e => { if (live) setErr((e as Error).message) }).finally(() => { if (live) setBusy(false) }), 350)
+    return () => { live = false; clearTimeout(id) }
+  }, [q, settings.exchange])
   useEffect(() => {
     const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); ref.current?.querySelector('input')?.focus() } }
@@ -124,12 +141,12 @@ function GlobalSearch() {
       <kbd className="absolute right-3 top-1/2 hidden -translate-y-1/2 rounded border border-line px-1.5 py-0.5 text-[10px] font-semibold text-mute sm:block">Ctrl K</kbd>
       {open && q && (
         <div className="glass absolute z-50 mt-2 w-full rounded-xl border border-line p-1.5 shadow-pop">
-          {results.length === 0 && <div className="px-3 py-4 text-center text-sm text-mute">No matches for “{q}” in demo universe</div>}
+          {results.length === 0 && <div className="px-3 py-4 text-center text-sm text-mute">{busy ? 'Searching…' : err ?? `No matches for “${q}”`}</div>}
           {results.map(s => (
-            <button key={s.symbol} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-elev"
-              onClick={() => { selectStock(s.symbol); setOpen(false); setQ(''); toast({ kind: 'info', title: `${s.name} selected`, body: `${s.exchange}:${s.symbol}` }); nav('/stocks') }}>
-              <div><div className="text-sm font-semibold">{s.name}</div><div className="text-xs text-mute">{s.sector}</div></div>
-              <span className="num rounded bg-elev px-1.5 py-0.5 text-[11px] font-semibold text-mute">{s.exchange}:{s.symbol}</span>
+            <button key={s.exchange + s.symbol} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-elev"
+              onClick={() => { selectLive({ symbol: s.symbol, exchange: s.exchange, name: s.name }); setOpen(false); setQ(''); toast({ kind: 'info', title: `${s.name} selected`, body: `${s.exchange}:${s.symbol}` }); nav('/stocks') }}>
+              <div className="min-w-0"><div className="truncate text-sm font-semibold">{s.name}</div><div className="text-xs text-mute">{[s.country, s.currency].filter(Boolean).join(' · ')}</div></div>
+              <span className="num ml-3 shrink-0 rounded bg-elev px-1.5 py-0.5 text-[11px] font-semibold text-mute">{s.exchange}:{s.symbol}</span>
             </button>
           ))}
         </div>
@@ -143,14 +160,15 @@ function Topbar() {
   const unread = notifications.filter(n => n.unread).length
   const auth = useAuth()
   const nav = useNavigate()
+  const { pathname } = useLocation()
   return (
     <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-line bg-panel/95 px-4 backdrop-blur-sm lg:px-6">
       <button className="btn-ghost !p-2 lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={18} /></button>
       <GlobalSearch />
       <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-        <div className="hidden items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-warn xl:flex" title="This platform uses simulated data only">
-          <span className="h-1.5 w-1.5 rounded-full bg-warn" />Market status: <b>DEMO MODE</b> · simulated
-        </div>
+        {SAMPLE_PAGES.includes(pathname)
+          ? <div className="hidden items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-warn xl:flex" title="This page is a preview and does not use your data"><span className="h-1.5 w-1.5 rounded-full bg-warn" /><b>Sample data</b> · preview page</div>
+          : <div className="hidden items-center gap-2 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-mute xl:flex" title="Prices come from Twelve Data and may be delayed"><span className="h-1.5 w-1.5 rounded-full bg-brand" />Daily market data · may be delayed</div>}
         <button className="btn-ghost !p-2" aria-label="Toggle theme" onClick={() => updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}>
           {settings.theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>
@@ -160,11 +178,12 @@ function Topbar() {
           {() => (
             <div>
               <div className="flex items-center justify-between px-3 py-2"><span className="text-sm font-semibold">Notifications</span><button className="text-xs font-semibold text-brand" onClick={e => { e.stopPropagation(); markAllRead() }}>Mark all read</button></div>
+              {notifications.length === 0 && <div className="px-3 py-5 text-center text-sm text-mute">Nothing yet. Finished PDF readings and backtests from this visit appear here.</div>}
               {notifications.map(n => (
                 <div key={n.id} className="flex gap-3 rounded-lg px-3 py-2.5 hover:bg-elev">
                   <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', n.unread ? 'bg-brand' : 'bg-line')} />
                   <div className="min-w-0"><div className="text-sm font-semibold">{n.title}</div><div className="text-xs text-mute">{n.body}</div></div>
-                  <span className="ml-auto text-[11px] text-mute">{n.time}</span>
+                  <span className="ml-auto text-[11px] text-mute">{ago(n.at)}</span>
                 </div>
               ))}
             </div>
@@ -172,14 +191,14 @@ function Topbar() {
         </Dropdown>
         <Dropdown width="w-60" trigger={() => <button className="btn-ghost !p-2" aria-label="Help center"><HelpCircle size={17} /></button>}>
           {close => (<>
-            <MenuItem icon={<BookOpen size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'Getting started guide', body: 'Opens in the real product (demo).' }) }}>Getting started guide</MenuItem>
-            <MenuItem icon={<FileText size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'PDF formatting tips', body: 'Opens in the real product (demo).' }) }}>PDF formatting tips</MenuItem>
-            <MenuItem icon={<HelpCircle size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'Support', body: 'Contact form arrives in a later part.' }) }}>Contact support</MenuItem>
+            <MenuItem icon={<BookOpen size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'Getting started', body: 'Upload a PDF, check the rules it found, confirm them, then run a backtest.' }) }}>Getting started guide</MenuItem>
+            <MenuItem icon={<FileText size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'PDF formatting tips', body: 'Write one rule per line with exact numbers, such as “Buy when the 14-day RSI is below 30”.' }) }}>PDF formatting tips</MenuItem>
+            <MenuItem icon={<HelpCircle size={15} />} onClick={() => { close(); toast({ kind: 'info', title: 'Support is not available yet', body: 'A contact address has not been set up.' }) }}>Contact support</MenuItem>
           </>)}
         </Dropdown>
         <Dropdown width="w-60" trigger={() => (
           <button className="flex items-center gap-2 rounded-lg border border-line bg-elev/40 py-1 pl-1 pr-2.5 hover:bg-elev" aria-label="Profile menu">
-            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{settings.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-xs font-semibold text-white">{initials(settings.name)}</span>
             <span className="hidden text-sm font-semibold md:block">{settings.name.split(' ')[0]}</span>
           </button>
         )}>
@@ -227,10 +246,10 @@ export default function AppShell() {
         <Topbar />
         <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 py-6 lg:px-8 lg:py-8">
           {/* Fade only: a transform here would trap fixed drawers and dialogs inside the page. */}
-          <motion.div key={loc.pathname} style={{ willChange: 'auto' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}><Outlet /></motion.div>
+          <motion.div key={loc.pathname} style={{ willChange: 'auto' }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}><ErrorBoundary><Outlet /></ErrorBoundary></motion.div>
         </main>
         <footer className="border-t border-line px-6 py-4 text-center text-xs text-mute">
-          Quantora · Part 1 frontend prototype · all figures are <b className="text-warn">simulated demo data</b>, not investment advice.
+          {SAMPLE_PAGES.includes(loc.pathname) ? <>Quantora · figures on this page are <b className="text-warn">sample data</b>, not results.</> : <>Quantora · historical simulations on daily prices from Twelve Data, which may be delayed. Past results do not predict future returns. Not investment advice.</>}
         </footer>
       </div>
       <ToastHost />

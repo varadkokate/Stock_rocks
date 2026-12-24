@@ -1,10 +1,8 @@
+# Everything the PDF reader needs. The optional AI model is in requirements-llm.txt.
 fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
 pymupdf>=1.24,<3
-pymupdf4llm>=0.0.17
-rapidocr-onnxruntime>=1.3,<2
-transformers>=4.45,<5
-torch>=2.5.1,<3
-python-multipart>=0.0.9,<1
+pymupdf4llm>=0.0.17,<3
+rapidocr-onnxruntime>=1.3,<2 ; python_version < "3.13"
+python-multipart>=0.0.18,<1
 pydantic>=2.8,<3
-pytest>=8,<10

@@ -2,7 +2,9 @@ import { Router } from 'express'
 import multer from 'multer'
 import { z } from 'zod'
 import { requireAuth } from '../middleware/auth'
-import { HttpError } from '../lib/errors'
+import { validId } from '../middleware/params'
+import { HttpError, dbError } from '../lib/errors'
+import { log } from '../lib/log'
 import { adminClient } from '../lib/supabase'
 import { assertPdf, MAX_PDF_BYTES } from '../services/pdf'
 import { extractRulesWithPython } from '../services/pythonExtractor'
@@ -10,41 +12,56 @@ import { RuleSchema, confirmationProblems, normalizeRule } from '../services/rul
 
 export const strategies = Router()
 strategies.use(requireAuth)
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PDF_BYTES, files: 1 } })
-const Meta = z.object({ name: z.string().trim().min(1).max(160), description: z.string().max(2000).default(''), category: z.enum(['Value', 'Growth', 'Quality', 'Technical', 'Hybrid']).default('Hybrid') })
-const idOk = (id: string) => /^[0-9a-f-]{36}$/i.test(id)
-const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 100) || 'strategy.pdf'
+strategies.param('id', validId)
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_PDF_BYTES, files: 1, fields: 5, fieldSize: 10_000, parts: 8, headerPairs: 50 } })
+const Meta = z.object({ name: z.string().trim().min(1).max(160), description: z.string().max(2000), category: z.enum(['Value', 'Growth', 'Quality', 'Technical', 'Hybrid']) })
+const NewStrategy = Meta.extend({ description: Meta.shape.description.default(''), category: Meta.shape.category.default('Hybrid') })
+const safeName = (n: string) => n.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/\.{2,}/g, '.').replace(/^\.+/, '').slice(-100) || 'strategy.pdf'
+const showName = (n: string) => n.replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, 200) || 'strategy.pdf'
+const BUCKET = 'strategy-pdfs'
+
+/** The database functions report expected situations through these codes; everything else is a real fault. */
+const known = (where: string, error: { code?: string; message?: string }) =>
+  error.code === 'P0002' ? new HttpError(404, 'NOT_FOUND', 'Strategy not found.')
+    : error.code === '55006' ? new HttpError(409, 'EXTRACTION_RUNNING', 'This document is being read right now. Wait for it to finish.')
+      : error.code === '23514' ? new HttpError(422, 'NEEDS_REVIEW', 'Some rules still need your review before this strategy can be confirmed.')
+        : error.code === '54000' ? new HttpError(409, 'STRATEGY_LIMIT', 'You have reached the limit of 200 strategies. Delete one you no longer need.')
+          : dbError(where, error)
 
 strategies.get('/', async (req, res, next) => {
   try {
     const { data, error } = await req.db!.from('strategies').select('*, extracted_rules(count)').order('updated_at', { ascending: false })
-    if (error) throw new HttpError(500, 'DB_ERROR', error.message)
+    if (error) throw dbError('strategies list', error)
     res.json({ strategies: data })
   } catch (e) { next(e) }
 })
 
-strategies.post('/', upload.single('file'), async (req, res, next) => {
+strategies.post('/', (req, res, next) => req.app.locals.limits.upload(req, res, next), upload.single('file'), async (req, res, next) => {
   try {
-    const meta = Meta.safeParse(req.body)
+    const meta = NewStrategy.safeParse(req.body)
     if (!meta.success) throw new HttpError(400, 'VALIDATION', meta.error.issues[0].message)
     if (!req.file) throw new HttpError(400, 'NO_FILE', 'Attach a PDF in the "file" field.')
     assertPdf(req.file.buffer)
-    const userId = req.user!.id
-    const { data: row, error } = await req.db!.from('strategies').insert({ user_id: userId, ...meta.data, pdf_filename: req.file.originalname.slice(0, 200), pdf_size_bytes: req.file.size, status: 'uploaded' }).select().single()
-    if (error) throw new HttpError(500, 'DB_ERROR', error.message)
+    const db = req.db!, userId = req.user!.id
+    const { data: row, error } = await db.from('strategies').insert({ user_id: userId, ...meta.data, pdf_filename: showName(req.file.originalname), pdf_size_bytes: req.file.size }).select().single()
+    if (error) throw known('strategy insert', error)
     const path = `${userId}/${row.id}/${safeName(req.file.originalname)}`
-    const up = await req.db!.storage.from('strategy-pdfs').upload(path, req.file.buffer, { contentType: 'application/pdf', upsert: false })
-    if (up.error) { await req.db!.from('strategies').delete().eq('id', row.id); throw new HttpError(500, 'STORAGE_ERROR', `PDF upload failed: ${up.error.message}`) }
-    const { data: upd } = await req.db!.from('strategies').update({ pdf_path: path }).eq('id', row.id).select().single()
-    res.status(201).json({ strategy: upd ?? { ...row, pdf_path: path } })
+    const undo = async (withFile: boolean) => {
+      if (withFile) await db.storage.from(BUCKET).remove([path])
+      await db.from('strategies').delete().eq('id', row.id)
+    }
+    const up = await db.storage.from(BUCKET).upload(path, req.file.buffer, { contentType: 'application/pdf', upsert: false })
+    if (up.error) { await undo(false); log('error', 'storage_error', { requestId: req.requestId, message: up.error.message }); throw new HttpError(502, 'STORAGE_ERROR', 'The PDF could not be stored. Try uploading it again.') }
+    const { data: linked, error: linkError } = await db.rpc('attach_strategy_pdf', { p_strategy: row.id, p_path: path })
+    if (linkError || !linked?.length) { await undo(true); throw dbError('attach pdf', linkError) }
+    res.status(201).json({ strategy: linked[0] })
   } catch (e) { next(e) }
 })
 
 strategies.get('/:id', async (req, res, next) => {
   try {
-    if (!idOk(req.params.id)) throw new HttpError(400, 'BAD_ID', 'Invalid id.')
     const { data, error } = await req.db!.from('strategies').select('*, extracted_rules(*)').eq('id', req.params.id).maybeSingle()
-    if (error) throw new HttpError(500, 'DB_ERROR', error.message)
+    if (error) throw dbError('strategy read', error)
     if (!data) throw new HttpError(404, 'NOT_FOUND', 'Strategy not found.')
     data.extracted_rules.sort((a: any, b: any) => a.position - b.position)
     res.json({ strategy: data })
@@ -55,8 +72,9 @@ strategies.patch('/:id', async (req, res, next) => {
   try {
     const p = Meta.partial().safeParse(req.body)
     if (!p.success) throw new HttpError(400, 'VALIDATION', p.error.issues[0].message)
+    if (!Object.keys(p.data).length) throw new HttpError(400, 'VALIDATION', 'Nothing to change.')
     const { data, error } = await req.db!.from('strategies').update(p.data).eq('id', req.params.id).select().maybeSingle()
-    if (error) throw new HttpError(500, 'DB_ERROR', error.message)
+    if (error) throw dbError('strategy update', error)
     if (!data) throw new HttpError(404, 'NOT_FOUND', 'Strategy not found.')
     res.json({ strategy: data })
   } catch (e) { next(e) }
@@ -64,14 +82,17 @@ strategies.patch('/:id', async (req, res, next) => {
 
 strategies.delete('/:id', async (req, res, next) => {
   try {
-    const { data } = await req.db!.from('strategies').select('pdf_path').eq('id', req.params.id).maybeSingle()
+    const db = req.db!
+    const { data, error } = await db.from('strategies').delete().eq('id', req.params.id).select('pdf_path').maybeSingle()
+    if (error) throw dbError('strategy delete', error)
     if (!data) throw new HttpError(404, 'NOT_FOUND', 'Strategy not found.')
-    const { error } = await req.db!.from('strategies').delete().eq('id', req.params.id)
-    if (error) throw new HttpError(500, 'DB_ERROR', error.message)
-    // only remove the file if no other strategy (duplicate) still references it
     if (data.pdf_path) {
-      const { count } = await req.db!.from('strategies').select('id', { count: 'exact', head: true }).eq('pdf_path', data.pdf_path)
-      if (!count) await req.db!.storage.from('strategy-pdfs').remove([data.pdf_path])
+      // Remove the file only when it is certain that no copy of the strategy still uses it.
+      const { count, error: countError } = await db.from('strategies').select('id', { count: 'exact', head: true }).eq('pdf_path', data.pdf_path)
+      if (!countError && count === 0) {
+        const gone = await db.storage.from(BUCKET).remove([data.pdf_path])
+        if (gone.error) log('warn', 'orphaned_pdf', { requestId: req.requestId, message: gone.error.message })
+      }
     }
     res.json({ ok: true })
   } catch (e) { next(e) }
@@ -79,67 +100,54 @@ strategies.delete('/:id', async (req, res, next) => {
 
 strategies.post('/:id/duplicate', async (req, res, next) => {
   try {
-    const { data: s } = await req.db!.from('strategies').select('*, extracted_rules(*)').eq('id', req.params.id).maybeSingle()
-    if (!s) throw new HttpError(404, 'NOT_FOUND', 'Strategy not found.')
-    const { extracted_rules, id, created_at, updated_at, ...rest } = s
-    const { data: copy, error } = await req.db!.from('strategies').insert({ ...rest, name: `${s.name} (copy)`.slice(0, 160) }).select().single()
-    if (error) throw new HttpError(500, 'DB_ERROR', error.message)
-    if (extracted_rules.length) {
-      const rows = extracted_rules.map(({ id: _i, created_at: _c, updated_at: _u, strategy_id: _s, ...r }: any) => ({ ...r, strategy_id: copy.id }))
-      const { error: e2 } = await req.db!.from('extracted_rules').insert(rows)
-      if (e2) throw new HttpError(500, 'DB_ERROR', e2.message)
-    }
-    res.status(201).json({ strategy: copy })
+    const { data, error } = await req.db!.rpc('duplicate_strategy', { p_strategy: req.params.id })
+    if (error) throw known('strategy duplicate', error)
+    res.status(201).json({ strategy: data[0] })
   } catch (e) { next(e) }
 })
 
-/** Reads the stored PDF, extracts candidates with local Python NLP, and stores them UNCONFIRMED for user review. */
-strategies.post('/:id/extract', async (req, res, next) => {
-  const db = req.db!
+const columns = (r: ReturnType<typeof normalizeRule>) => ({ id: r.id ?? null, rule_type: r.rule_type, metric: r.metric, period: r.period ?? null, operator: r.operator, value: r.value, value_unit: r.value_unit ?? null, compare_metric: r.compare_metric ?? null, compare_period: r.compare_period ?? null, original_text: r.original_text, source_page: r.source_page ?? null, confidence: r.confidence, ambiguous: r.ambiguous, ambiguity_note: r.ambiguity_note ?? null, user_acknowledged: !!r.user_acknowledged })
+
+/** Reads the stored PDF and stores the candidates UNCONFIRMED for user review. */
+strategies.post('/:id/extract', (req, res, next) => req.app.locals.limits.extract(req, res, next), async (req, res, next) => {
+  const id = String(req.params.id), userId = req.user!.id
+  let claimed = false
   try {
-    const { data: s } = await db.from('strategies').select('*').eq('id', req.params.id).maybeSingle()
+    // Ownership is checked as the user first; only then are the server-only functions called, with the verified user id.
+    const { data: s, error } = await req.db!.from('strategies').select('id,pdf_path').eq('id', id).maybeSingle()
+    if (error) throw dbError('strategy read', error)
     if (!s) throw new HttpError(404, 'NOT_FOUND', 'Strategy not found.')
     if (!s.pdf_path) throw new HttpError(400, 'NO_PDF', 'This strategy has no PDF.')
-    await db.from('strategies').update({ status: 'extracting', extraction_error: null }).eq('id', s.id)
-    const dl = await db.storage.from('strategy-pdfs').download(s.pdf_path)
-    if (dl.error || !dl.data) throw new HttpError(500, 'STORAGE_ERROR', `Could not read the stored PDF: ${dl.error?.message}`)
-    const result = await extractRulesWithPython(Buffer.from(await dl.data.arrayBuffer()))
-    await db.from('extracted_rules').delete().eq('strategy_id', s.id)
-    if (result.rules.length) {
-      const rows = result.rules.map((r, i) => ({ strategy_id: s.id, user_id: req.user!.id, position: i, rule_type: r.rule_type, metric: r.metric, period: r.period, operator: r.operator, value: r.value, value_unit: r.value_unit ?? null, compare_metric: r.compare_metric, compare_period: r.compare_period, original_text: r.original_text, source_page: r.source_page ?? null, confidence: r.confidence, ambiguous: r.ambiguous, ambiguity_note: r.ambiguity_note ?? null, confirmed: false }))
-      const { error } = await db.from('extracted_rules').insert(rows)
-      if (error) throw new HttpError(500, 'DB_ERROR', error.message)
-    }
-    await db.from('strategies').update({ status: 'needs_review', page_count: result.pageCount, extraction_model: result.model }).eq('id', s.id)
-    const { data: out } = await db.from('extracted_rules').select('*').eq('strategy_id', s.id).order('position')
-    res.json({ rules: out ?? [], pageCount: result.pageCount, warnings: result.warnings, model: result.model })
+    const begun = await adminClient().rpc('begin_extraction', { p_user: userId, p_strategy: id })
+    if (begun.error) throw dbError('begin extraction', begun.error)
+    if (!begun.data) throw new HttpError(409, 'EXTRACTION_RUNNING', 'This document is already being read. Wait for it to finish.')
+    claimed = true
+    const file = await req.db!.storage.from(BUCKET).download(s.pdf_path)
+    if (file.error || !file.data) { log('error', 'storage_error', { requestId: req.requestId, message: file.error?.message }); throw new HttpError(502, 'STORAGE_ERROR', 'The stored PDF could not be opened. Try again, or upload it again.') }
+    const pdf = Buffer.from(await file.data.arrayBuffer())
+    assertPdf(pdf)
+    const result = await extractRulesWithPython(pdf, req.requestId)
+    const { data: rules, error: saveError } = await adminClient().rpc('finish_extraction', { p_user: userId, p_strategy: id, p_rules: result.rules.map(columns), p_page_count: result.pageCount, p_model: result.model })
+    if (saveError) throw known('finish extraction', saveError)
+    res.json({ rules: rules ?? [], pageCount: result.pageCount, warnings: result.warnings, model: result.model })
   } catch (e) {
-    const msg = e instanceof HttpError ? e.message : 'Extraction failed.'
-    await db.from('strategies').update({ status: 'failed', extraction_error: msg }).eq('id', req.params.id)
+    if (claimed) {
+      const { error } = await adminClient().rpc('fail_extraction', { p_user: userId, p_strategy: id, p_message: e instanceof HttpError ? e.message : 'The document could not be read.' })
+      if (error) log('error', 'database_error', { where: 'fail extraction', code: error.code })
+    }
     next(e)
   }
 })
 
-/** Replaces the rule list with the user's edited version; with confirm=true applies the confirmation gate. original_text is preserved from the database, never taken from the client. */
+/** Saves the user's edited rule list in one transaction; with confirm=true applies the confirmation gate. Quotes from the PDF are kept by the database, never taken from the client. */
 strategies.put('/:id/rules', async (req, res, next) => {
   try {
     const body = z.object({ rules: z.array(RuleSchema).max(60), confirm: z.boolean().default(false) }).safeParse(req.body)
-    if (!body.success) throw new HttpError(400, 'VALIDATION', body.error.issues[0].message)
-    const { data: s } = await req.db!.from('strategies').select('id').eq('id', req.params.id).maybeSingle()
-    if (!s) throw new HttpError(404, 'NOT_FOUND', 'Strategy not found.')
-    const { data: existing } = await req.db!.from('extracted_rules').select('id,original_text,source_page').eq('strategy_id', s.id)
-    const orig = new Map((existing ?? []).map((x: any) => [x.id, x]))
-    // the verbatim PDF quote of an existing rule can never be altered by the client
-    const rules = body.data.rules.map(r => { const o = r.id ? orig.get(r.id) : undefined; return normalizeRule(o ? { ...r, original_text: o.original_text, source_page: o.source_page } : r) })
+    if (!body.success) throw new HttpError(400, 'VALIDATION', `Rule ${Number(body.error.issues[0].path[1] ?? 0) + 1}: ${body.error.issues[0].message}`)
+    const rules = body.data.rules.map(normalizeRule)
     if (body.data.confirm) { const probs = confirmationProblems(rules); if (probs.length) throw new HttpError(422, 'NEEDS_REVIEW', probs[0], { problems: probs }) }
-    await req.db!.from('extracted_rules').delete().eq('strategy_id', s.id)
-    if (rules.length) {
-      const rows = rules.map((r, i) => ({ strategy_id: s.id, user_id: req.user!.id, position: i, rule_type: r.rule_type, metric: r.metric, period: r.period, operator: r.operator, value: r.value, value_unit: r.value_unit ?? null, compare_metric: r.compare_metric, compare_period: r.compare_period, original_text: r.original_text, source_page: r.source_page ?? null, confidence: r.confidence, ambiguous: r.ambiguous, ambiguity_note: r.ambiguity_note ?? null, user_acknowledged: !!r.user_acknowledged, confirmed: body.data.confirm }))
-      const { error } = await req.db!.from('extracted_rules').insert(rows)
-      if (error) throw new HttpError(500, 'DB_ERROR', error.message)
-    }
-    await req.db!.from('strategies').update({ status: body.data.confirm ? 'confirmed' : 'needs_review' }).eq('id', s.id)
-    const { data } = await req.db!.from('extracted_rules').select('*').eq('strategy_id', s.id).order('position')
+    const { data, error } = await req.db!.rpc('save_strategy_rules', { p_strategy: req.params.id, p_rules: rules.map(columns), p_confirm: body.data.confirm })
+    if (error) throw known('save rules', error)
     res.json({ rules: data ?? [], confirmed: body.data.confirm })
   } catch (e) { next(e) }
 })

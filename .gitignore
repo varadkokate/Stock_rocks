@@ -1,7 +1,8 @@
 node_modules
 dist
-.env.local
-.env*.local
+.env
+.env.*
+!.env.example
 *.zip
 .DS_Store
 __pycache__/
@@ -9,3 +10,7 @@ __pycache__/
 .venv-catalyst/
 supabase/.temp/
 *.py[cod]
+dist-server
+output/
+tmp/
+*.tsbuildinfo

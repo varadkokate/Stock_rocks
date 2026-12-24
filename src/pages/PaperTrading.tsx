@@ -30,21 +30,21 @@ export default function PaperTrading() {
     setBusy(true); setError(null)
     try {
       const result = await api.runPaperTrading({ strategyId, symbol: stock.symbol, exchange: stock.exchange, capital: 100_000, positionPct: 20, commissionPct: 0.1, slippagePct: 0.05 })
-      toast({ kind: 'success', title: result.action, body: `${result.stock.exchange}:${result.stock.symbol} · live quote ${result.quote.price === null ? 'unavailable' : inr(result.quote.price)}` })
+      toast({ kind: 'success', title: result.action, body: `${result.stock.exchange}:${result.stock.symbol} · latest price ${result.quote.price === null ? 'unavailable' : inr(result.quote.price, 2)}${result.quoteTime ? ` (${fmtDate(result.quoteTime)}, may be delayed)` : ' (may be delayed)'}` })
       await refresh()
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Paper evaluation failed.') }
     finally { setBusy(false) }
   }
 
   return <div className="space-y-6">
-    <PageHeader title="Paper Trading" sub="Evaluate confirmed strategy rules against daily indicators and a live quote. Only virtual positions are recorded." />
+    <PageHeader title="Paper Trading" sub="Evaluate confirmed strategy rules against daily indicators and the latest available price. Only virtual positions are recorded." />
     <Card className="p-5">
       <div className="grid gap-4 md:grid-cols-[1fr_1fr_auto] md:items-end">
         <div><label className="label" htmlFor="paper-strategy">Confirmed strategy</label><select id="paper-strategy" className="input" value={strategyId} onChange={e => setStrategyId(e.target.value)}><option value="">Select a confirmed strategy</option>{confirmed.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         <StockPicker value={stock} onSelect={h => setStock({ symbol: h.symbol, exchange: h.exchange, name: h.name })} label="Stock to monitor" />
-        <button className="btn-primary" disabled={busy || !strategyId || !stock} onClick={() => void run()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}Evaluate live</button>
+        <button className="btn-primary" disabled={busy || !strategyId || !stock} onClick={() => void run()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}Evaluate now</button>
       </div>
-      <p className="mt-3 text-xs text-mute">Each click checks the latest quote and daily candle. Quotes may be delayed by the market-data plan. No broker orders are sent.</p>
+      <p className="mt-3 text-xs text-mute">Each click checks the latest quote and daily candle. Prices come from Twelve Data and may be delayed. No broker orders are sent.</p>
     </Card>
     {error && <div role="alert" className="rounded-lg border border-down/30 bg-down/10 p-4 text-sm text-down">{error}</div>}
     <Card className="p-5">

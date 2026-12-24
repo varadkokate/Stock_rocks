@@ -1,0 +1,30 @@
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  web-and-api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:server
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+  pdf-reader:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: catalyst_core/requirements*.txt }
+      - run: pip install -r catalyst_core/requirements-dev.txt
+      - run: python -m pytest tests_py -q
+      - run: python -m catalyst_core.evaluate

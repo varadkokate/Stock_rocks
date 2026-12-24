@@ -1,11 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis } from 'recharts'
 import { Activity, ArrowDownRight, ArrowUpRight, Crosshair, Gauge, Loader2, Percent, Play, Repeat, Scale, ShieldAlert, Target, TrendingDown, Wallet } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { api, ApiError, type BacktestResult } from '../lib/api'
 import { StockPicker } from '../components/StockPicker'
-import { computeStats, equitySeries, monthlyReturns, type Bucket, type Stats, type Trade } from '../data/mock'
+import { bucketKey, computeStats, equitySeries, monthlyReturns, type Bucket, type Stats, type Trade } from '../data/mock'
 import { DateRangeSelector, PeriodChip, presets, type Range } from '../components/DateRange'
 import { TradeDrawer, TradeTable } from '../components/domain'
 import { Card, CardHeader, ChartSkeleton, ChartTooltip, Badge, EmptyState, MetricCard, NumberField, PageHeader, Pagination, Segmented, Select, CardSkeleton } from '../components/ui/primitives'
@@ -16,13 +16,14 @@ const grid = <CartesianGrid stroke="rgb(var(--line))" fill="rgb(var(--panel))" f
 const filters = ['All', 'Winning', 'Losing', 'Target achieved', 'Stop loss triggered'] as const
 
 export default function Backtesting() {
-  const { liveStrategies, liveStrategyId, setLiveStrategyId, selected, selectLive, settings, toast } = useApp()
+  const { liveStrategies, liveStrategyId, setLiveStrategyId, selected, selectLive, settings, toast, notify } = useApp()
   const confirmed = useMemo(() => liveStrategies.filter(s => s.status === 'confirmed'), [liveStrategies])
   const sid = confirmed.some(s => s.id === liveStrategyId) ? liveStrategyId : confirmed[0]?.id ?? ''
   const [range, setRange] = useState<Range>(presets[2].range())
   const [capital, setCapital] = useState(1000000); const [sizing, setSizing] = useState(20)
   const [target, setTarget] = useState(settings.target); const [stop, setStop] = useState(settings.stop)
-  const [maxHold, setMaxHold] = useState(30); const [commission, setCommission] = useState(0.1); const [slippage, setSlippage] = useState(0.05)
+  const [maxHold, setMaxHold] = useState(0); const [charges, setCharges] = useState(0)
+  const [own, setOwn] = useState<{ target?: number; stop?: number; hold?: number } | null>(null); const [commission, setCommission] = useState(0.1); const [slippage, setSlippage] = useState(0.05)
   const [ambiguousBar, setAmbiguousBar] = useState<'stop' | 'target'>('stop')
   const [running, setRunning] = useState(false); const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<BacktestResult | null>(null)
@@ -32,34 +33,61 @@ export default function Backtesting() {
   const [page, setPage] = useState(1)
   const [sel, setSel] = useState<Trade | null>(null)
 
+  // Start from the exits written in the chosen strategy. The user can still change them; the result then says so.
+  useEffect(() => {
+    if (!sid) { setOwn(null); setTarget(settings.target); setStop(settings.stop); return }
+    let live = true
+    setOwn(null)
+    api.strategy(sid).then(({ strategy }) => {
+      if (!live) return
+      const v = (m: string) => { const r = strategy.extracted_rules.find(x => x.metric === m && x.value !== null); return r ? Number(r.value) : undefined }
+      const o = { target: v('target_pct'), stop: v('stop_loss_pct'), hold: v('max_holding_days') }
+      setOwn(o); setTarget(o.target ?? settings.target); setStop(o.stop ?? settings.stop); setMaxHold(o.hold ?? 0)
+    }).catch(() => { /* the run itself reports connection problems */ })
+    return () => { live = false }
+  }, [sid, settings.target, settings.stop]) // eslint-disable-line react-hooks/exhaustive-deps
+  const from = (mine: number | undefined, now: number, unit: string) => !own ? undefined : mine === undefined ? 'Not in your strategy' : mine === now ? 'From your strategy' : `Your strategy says ${mine}${unit}`
+
   const valid = range.start <= range.end && target > 0 && stop > 0 && stop < 100 && capital > 0 && sizing > 0 && sizing <= 100
   const run = async () => {
     if (!selected || !sid) return
     if (!valid) { toast({ kind: 'error', title: 'Check your inputs', body: 'Dates, capital, position size, target and stop-loss must be valid.' }); return }
-    setRunning(true); setError(null)
+    setRunning(true); setError(null); setResult(null); setSel(null)
     try {
-      const r = await api.backtest({ strategyId: sid, symbol: selected.symbol, exchange: selected.exchange, start: range.start, end: range.end, initialCapital: capital, positionPct: sizing, targetPct: target, stopPct: stop, maxHoldDays: maxHold > 0 ? maxHold : null, commissionPct: commission, slippagePct: slippage, ambiguousBar })
+      const r = await api.backtest({ strategyId: sid, symbol: selected.symbol, exchange: selected.exchange, start: range.start, end: range.end, initialCapital: capital, positionPct: sizing, targetPct: target, stopPct: stop, maxHoldDays: maxHold > 0 ? maxHold : null, commissionPct: commission, slippagePct: slippage, chargesPct: charges, ambiguousBar })
       setResult(r); setPage(1); toast({ kind: 'success', title: 'Backtest complete', body: `${r.metrics.totalTrades} trade(s) · saved to your history` })
+      notify('backtests', 'Backtest finished', `${r.stock.exchange}:${r.stock.symbol} · ${r.metrics.totalTrades} trade(s)`)
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Backtest failed.') } finally { setRunning(false) }
   }
   const strategyName = confirmed.find(s => s.id === sid)?.name ?? 'Strategy'
   const c = result ? { capital: result.params.initialCapital, start: result.params.start, end: result.params.end, symbol: result.stock.symbol, exchange: result.stock.exchange, strategyName, target: result.params.targetPct, stop: result.params.stopPct } : null
   const trades: Trade[] = useMemo(() => (result?.trades ?? []).map(t => ({
     id: `T-${t.tradeNo}`, symbol: result!.stock.symbol, strategyId: sid, strategy: strategyName, entryDate: t.entryDate, exitDate: t.exitDate, entry: t.entryPrice, exit: t.exitPrice,
-    target: t.targetPrice, stop: t.stopPrice, qty: t.quantity, pnl: t.pnl, ret: t.returnPct, outcome: t.outcome as Trade['outcome'], holdDays: t.holdDays, rulesAtEntry: result!.usedRules,
+    target: t.targetPrice, stop: t.stopPrice, qty: t.quantity, pnl: t.pnl, ret: t.returnPct, outcome: t.outcome as Trade['outcome'], holdDays: t.holdBars ?? t.holdDays, rulesAtEntry: result!.usedRules,
   })), [result, sid, strategyName])
   const st: Stats = useMemo(() => {
     const base = computeStats(trades), m = result?.metrics
     if (!m) return base
-    return { ...base, total: m.totalTrades, wins: m.winningTrades, losses: m.losingTrades, be: m.breakevenTrades, winRate: m.winRate, lossRate: m.lossRate, targetRate: m.targetHitRate, stopRate: m.stopHitRate, net: m.netPnl, avgWin: m.avgProfit, avgLoss: m.avgLoss, maxDD: m.maxDrawdown, rr: m.riskReward, profitFactor: m.profitFactor }
+    return { ...base, total: m.totalTrades, wins: m.winningTrades, losses: m.losingTrades, be: m.breakevenTrades, winRate: m.winRate, lossRate: m.lossRate, targetRate: m.targetHitRate, stopRate: m.stopHitRate, net: m.netPnl, avgWin: m.avgProfit, avgLoss: m.avgLoss, maxDD: m.maxDrawdown, rr: m.riskReward ?? NaN, profitFactor: m.profitFactor ?? NaN }
   }, [trades, result])
-  const eq = useMemo(() => equitySeries(trades, c?.capital ?? 0, bucket), [trades, c?.capital, bucket])
+  // Account value and drawdown come from the daily equity of the backtest, so they include open positions and match the figures above.
+  const eq = useMemo(() => {
+    const byTrade = new Map(equitySeries(trades, c?.capital ?? 0, bucket).map(r => [r.key, r]))
+    const rows = new Map<string, { equity: number; drawdown: number }>()
+    let peak = c?.capital ?? 0
+    for (const d of result?.equity ?? []) {
+      peak = Math.max(peak, d.equity)
+      const k = bucketKey(d.date, bucket), down = peak ? -Math.round(((peak - d.equity) / peak) * 1000) / 10 : 0
+      rows.set(k, { equity: Math.round(d.equity), drawdown: Math.min(rows.get(k)?.drawdown ?? 0, down) })
+    }
+    return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, v]) => ({ pnl: 0, count: 0, wins: 0, losses: 0, ...byTrade.get(key), key, ...v }))
+  }, [trades, result, c?.capital, bucket])
   const monthly = useMemo(() => monthlyReturns(trades, c?.capital ?? 1), [trades, c?.capital])
   const shown = useMemo(() => trades.filter(t =>
     (filter === 'All' || (filter === 'Winning' && t.pnl > 0) || (filter === 'Losing' && t.pnl < 0) || (filter === 'Target achieved' && t.outcome === 'Target Hit') || (filter === 'Stop loss triggered' && t.outcome === 'Stop Loss')) &&
     (!dr.from || t.entryDate >= dr.from) && (!dr.to || t.exitDate <= dr.to)).sort((a, b) => b.entryDate.localeCompare(a.entryDate)), [trades, filter, dr])
   const pageSize = 10, pages = Math.max(1, Math.ceil(shown.length / pageSize))
-  const pie = [{ name: 'Target hit', v: st.targetHits, c: 'rgb(var(--up))' }, { name: 'Stop loss', v: st.stopHits, c: 'rgb(var(--down))' }, { name: 'Time exit', v: st.timeExits, c: 'rgb(var(--warn))' }]
+  const pie = [{ name: 'Target hit', v: st.targetHits, c: 'rgb(var(--up))' }, { name: 'Stop loss', v: st.stopHits, c: 'rgb(var(--down))' }, { name: 'Other exit', v: st.total - st.targetHits - st.stopHits, c: 'rgb(var(--warn))' }]
   const label = (b: string) => bucket === 'Yearly' ? b : bucket === 'Monthly' ? new Date(b + '-01').toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }) : new Date(b).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
 
   return (
@@ -77,10 +105,11 @@ export default function Backtesting() {
             <div className="col-span-2"><NumberField label="Initial capital" value={capital} onChange={setCapital} suffix="₹" step={50000} min={10000} /></div>
             <NumberField label="Position size" value={sizing} onChange={setSizing} suffix="%" min={1} max={100} />
             <div className="col-span-1" />
-            <NumberField label="Target" value={target} onChange={setTarget} suffix="%" step={0.5} min={0.5} />
-            <NumberField label="Stop-loss" value={stop} onChange={setStop} suffix="%" step={0.5} min={0.5} />
-            <NumberField label="Max holding (days)" value={maxHold} onChange={setMaxHold} min={0} /><NumberField label="Commission / side" value={commission} onChange={setCommission} suffix="%" step={0.01} />
+            <NumberField label="Target" value={target} onChange={setTarget} suffix="%" step={0.5} min={0.5} hint={from(own?.target, target, '%')} />
+            <NumberField label="Stop-loss" value={stop} onChange={setStop} suffix="%" step={0.5} min={0.5} hint={from(own?.stop, stop, '%')} />
+            <NumberField label="Max holding (days)" value={maxHold} onChange={setMaxHold} min={0} hint={from(own?.hold, maxHold, ' days') ?? '0 = no limit'} /><NumberField label="Commission / side" value={commission} onChange={setCommission} suffix="%" step={0.01} />
             <NumberField label="Slippage / side" value={slippage} onChange={setSlippage} suffix="%" step={0.01} />
+            <NumberField label="Taxes & charges / side" value={charges} onChange={setCharges} suffix="%" step={0.01} max={5} hint="STT, stamp duty, GST and similar" />
             <Select label="If one candle hits both" value={ambiguousBar} onChange={v => setAmbiguousBar(v as "stop" | "target")} options={[{ value: "stop", label: "Assume stop first (conservative)" }, { value: "target", label: "Assume target first" }]} />
             <div className="col-span-2 text-xs text-mute">Risk/reward at entry: <b className="num text-ink">1 : {(target / stop).toFixed(2)}</b></div>
           </div>
@@ -111,7 +140,7 @@ export default function Backtesting() {
             <MetricCard label="Average profit" value={compactInr(st.avgWin)} tone="up" icon={<Activity size={15} />} />
             <MetricCard label="Average loss" value={'−' + compactInr(st.avgLoss)} tone="down" icon={<Activity size={15} />} />
             <MetricCard label="Max drawdown" value={compactInr(st.maxDD)} tone="warn" icon={<Gauge size={15} />} sub={pct((st.maxDD / c.capital) * 100, 1) + ' of capital'} />
-            <MetricCard label="Risk / reward" value={'1 : ' + st.rr.toFixed(2)} tone={st.rr >= 1 ? 'cyan' : 'warn'} icon={<Scale size={15} />} sub="avg win ÷ avg loss" />
+            <MetricCard label="Risk / reward" value={Number.isNaN(st.rr) ? '—' : '1 : ' + st.rr.toFixed(2)} tone={Number.isNaN(st.rr) || st.rr >= 1 ? 'cyan' : 'warn'} icon={<Scale size={15} />} sub={Number.isNaN(st.rr) ? 'no losing trades' : 'avg win ÷ avg loss'} />
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Performance</h2><Segmented options={['Daily', 'Weekly', 'Monthly', 'Yearly'] as const} value={bucket} onChange={setBucket} size="sm" /></div>
@@ -155,7 +184,7 @@ export default function Backtesting() {
           </Card>
         </>
       )}
-      <TradeDrawer trade={sel} onClose={() => setSel(null)} />
+      <TradeDrawer historical trade={sel} onClose={() => setSel(null)} />
     </div>
   )
 }

@@ -82,9 +82,9 @@ export function TradeTable({ trades, onSelect, sort, onSort }: { trades: Trade[]
   )
 }
 
-export function TradeDrawer({ trade, onClose }: { trade: Trade | null; onClose: () => void }) {
+export function TradeDrawer({ trade, onClose, historical }: { trade: Trade | null; onClose: () => void; /** The trade comes from a real backtest, so nothing invented may be shown. */ historical?: boolean }) {
   const path = useMemo(() => {
-    if (!trade) return []
+    if (!trade || historical) return []
     const r = rng(hash(trade.id + trade.entryDate))
     const n = Math.max(trade.holdDays, 3)
     let p = trade.entry
@@ -93,18 +93,18 @@ export function TradeDrawer({ trade, onClose }: { trade: Trade | null; onClose: 
       p = i === n ? trade.exit : trade.entry + (trade.exit - trade.entry) * t + (r() - 0.5) * (trade.entry * 0.012) * (1 - t * 0.5)
       return { day: `D${i}`, price: +p.toFixed(2) }
     })
-  }, [trade])
+  }, [trade, historical])
   return (
     <Drawer open={!!trade} onClose={onClose} width="max-w-lg" title={trade ? `Trade ${trade.id}` : ''}
       subtitle={trade && <span className="flex items-center gap-2">{trade.symbol} · {trade.strategy}</span>}>
       {trade && (
         <div className="space-y-6">
           <div className="rounded-xl border border-line bg-elev/40 p-4">
-            <div className="flex items-center justify-between"><Badge tone={outcomeTone(trade.outcome)}>{outcomeIcon(trade.outcome)}{trade.outcome}</Badge><span className="text-[10px] font-semibold tracking-wider text-warn">SIMULATED</span></div>
+            <div className="flex items-center justify-between"><Badge tone={outcomeTone(trade.outcome)}>{outcomeIcon(trade.outcome)}{trade.outcome}</Badge><span className="text-[10px] font-semibold tracking-wider text-warn">{historical ? 'BACKTEST' : 'SIMULATED'}</span></div>
             <div className={cn('num mt-3 text-3xl font-semibold', tone(trade.pnl))}>{signed(Math.round(trade.pnl))}</div>
             <div className={cn('num text-sm', tone(trade.ret))}>{pct(trade.ret, 2, true)} return · {trade.qty} shares</div>
           </div>
-          <div className="h-48">
+          {!historical && <div className="h-48">
             <ResponsiveContainer>
               <AreaChart data={path} margin={{ left: -10, right: 8, top: 8 }}>
                 <defs><linearGradient id="td" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--brand))" stopOpacity={0.22} /><stop offset="100%" stopColor="rgb(var(--brand))" stopOpacity={0} /></linearGradient></defs>
@@ -117,9 +117,9 @@ export function TradeDrawer({ trade, onClose }: { trade: Trade | null; onClose: 
                 <Area type="monotone" dataKey="price" name="Price" stroke="rgb(var(--brand))" strokeWidth={1.75} fill="url(#td)" />
               </AreaChart>
             </ResponsiveContainer>
-          </div>
+          </div>}
           <dl className="grid grid-cols-2 gap-3 text-sm">
-            {([['Entry date', fmtDate(trade.entryDate)], ['Exit date', fmtDate(trade.exitDate)], ['Entry price', inr(trade.entry, 2)], ['Exit price', inr(trade.exit, 2)], ['Target', inr(trade.target, 2)], ['Stop loss', inr(trade.stop, 2)], ['Holding period', `${trade.holdDays} days`], ['Position value', inr(trade.entry * trade.qty)]] as [string, string][]).map(([k, v]) => (
+            {([['Entry date', fmtDate(trade.entryDate)], ['Exit date', fmtDate(trade.exitDate)], ['Entry price', inr(trade.entry, 2)], ['Exit price', inr(trade.exit, 2)], ['Target', inr(trade.target, 2)], ['Stop loss', inr(trade.stop, 2)], ['Holding period', `${trade.holdDays} ${historical ? 'trading ' : ''}day${trade.holdDays === 1 ? '' : 's'}`], ['Position value', inr(trade.entry * trade.qty)]] as [string, string][]).map(([k, v]) => (
               <div key={k} className="rounded-lg border border-line p-3"><dt className="text-xs text-mute">{k}</dt><dd className="num mt-0.5 font-semibold">{v}</dd></div>
             ))}
           </dl>
@@ -130,12 +130,12 @@ export function TradeDrawer({ trade, onClose }: { trade: Trade | null; onClose: 
           <div>
             <h4 className="mb-3 text-sm font-semibold">Trade timeline</h4>
             <ol className="relative space-y-4 border-l border-line pl-5 text-sm">
-              {[[`Entry signal — all rules satisfied`, trade.entryDate], [`Order filled at ${inr(trade.entry, 2)}`, trade.entryDate], [trade.outcome === 'Target Hit' ? 'Target reached — position closed' : trade.outcome === 'Stop Loss' ? 'Stop-loss triggered — position closed' : 'Time-based exit — position closed', trade.exitDate]].map(([l, d], i) => (
+              {[[`Entry signal — all rules satisfied`, trade.entryDate], [`Order filled at ${inr(trade.entry, 2)}`, trade.entryDate], [trade.outcome === 'Target Hit' ? 'Target reached — position closed' : trade.outcome === 'Stop Loss' ? 'Stop-loss triggered — position closed' : trade.outcome === ('Signal Exit' as string) ? 'Exit rule met — position closed' : trade.outcome === ('End of Data' as string) ? 'End of the test period — position closed' : 'Time-based exit — position closed', trade.exitDate]].map(([l, d], i) => (
                 <li key={i} className="relative"><span className="absolute -left-[26px] top-1 h-2.5 w-2.5 rounded-full border-2 border-brand bg-panel" /><div className="font-semibold">{l}</div><div className="num text-xs text-mute">{fmtDate(d)}</div></li>
               ))}
             </ol>
           </div>
-          <p className="rounded-lg border border-warn/25 bg-warn/5 p-3 text-xs text-warn">Demo only: this trade was generated by a placeholder simulator, not a real backtest.</p>
+          <p className="rounded-lg border border-warn/25 bg-warn/5 p-3 text-xs text-warn">{historical ? 'Historical simulation on daily prices. No order was placed, and past results do not predict future returns.' : 'Demo only: this trade was generated by a placeholder simulator, not a real backtest.'}</p>
         </div>
       )}
     </Drawer>

@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, Edit3, FileText, Loader2, Plus, RefreshCw, ScanText, Trash2, UploadCloud, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { api, ApiError, type ServerRule } from '../lib/api'
-import { blankRule, metricLabel, opText, ruleTitle, ruleValue, typeLabel } from '../lib/rules'
+import { blankRule, metricLabel, opText, ruleTitle, ruleValue, typeLabel, compareLabel, compareOptions, isVolumeMultiple, VOLUME_MULTIPLE } from '../lib/rules'
 import { Badge, Card, CardHeader, EmptyState, Field, PageHeader, ProgressBar, Select } from '../components/ui/primitives'
 import { ConfirmDialog, Modal } from '../components/ui/overlays'
 import { cn } from '../lib/utils'
@@ -70,17 +70,25 @@ export function RuleEditor({ rule, onClose, onSave }: { rule: ServerRule | null;
   const [seen, setSeen] = useState(rule)
   if (rule !== seen) { setSeen(rule); setR(rule) }
   const open = !!rule && !!r
-  const usesPeriod = r && ['sma', 'ema', 'rsi'].includes(r.metric)
+  const usesPeriod = r && (['sma', 'ema', 'rsi'].includes(r.metric) || isVolumeMultiple(r))
+  const comparable = r ? compareOptions[r.metric] ?? [] : []
+  const comparePeriod = r?.compare_metric && ['sma', 'ema', 'highest_high', 'lowest_low'].includes(r.compare_metric)
+  const complete = !!r && (r.compare_metric ? !comparePeriod || !!r.compare_period : r.value !== null && Number.isFinite(r.value)) && (!usesPeriod || !!r.period)
   return (
     <Modal open={open} onClose={onClose} title="Edit rule"
-      footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={!r || (r.value === null && !r.compare_metric)} onClick={() => r && onSave({ ...r, ambiguous: r.metric === 'unsupported', ambiguity_note: null, user_acknowledged: true })}>Save rule</button></>}>
+      footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={!complete} onClick={() => r && onSave({ ...r, ambiguous: r.metric === 'unsupported', ambiguity_note: null, user_acknowledged: true })}>Save rule</button></>}>
       {r && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            <Select label="Metric" value={r.metric} onChange={v => setR({ ...r, metric: v, period: ['sma', 'ema'].includes(v) ? r.period ?? 20 : v === 'rsi' ? 14 : null })} options={METRIC_OPTS} />
+            <Select label="Metric" value={r.metric} onChange={v => setR({ ...r, metric: v, period: ['sma', 'ema'].includes(v) ? r.period ?? 20 : v === 'rsi' ? 14 : null, value_unit: null, ...(r.compare_metric && !compareOptions[v]?.includes(r.compare_metric) ? { compare_metric: null, compare_period: null } : {}) })} options={METRIC_OPTS} />
             <Select label="Type" value={r.rule_type} onChange={v => setR({ ...r, rule_type: v as ServerRule['rule_type'] })} options={Object.entries(typeLabel).map(([value, label]) => ({ value, label }))} />
           </div>
-          {usesPeriod && <Field label="Period"><input type="number" min={1} className="input num" value={r.period ?? ''} onChange={e => setR({ ...r, period: e.target.value ? Number(e.target.value) : null })} /></Field>}
+          {r.metric === 'volume' && <Select label="Volume is measured in" value={isVolumeMultiple(r) ? 'multiple' : 'shares'} onChange={v => setR({ ...r, value_unit: v === 'multiple' ? VOLUME_MULTIPLE : null, period: v === 'multiple' ? r.period ?? 20 : null, value: null })} options={[{ value: 'multiple', label: 'Times the average volume' }, { value: 'shares', label: 'Number of shares' }]} />}
+          {comparable.length > 0 && <div className="grid grid-cols-2 gap-3">
+            <Select label="Compare with" value={r.compare_metric ?? ''} onChange={v => setR({ ...r, compare_metric: v || null, value: null, compare_period: ['sma', 'ema', 'highest_high', 'lowest_low'].includes(v) ? r.compare_period ?? 20 : null })} options={[{ value: '', label: 'A fixed number' }, ...comparable.map(value => ({ value, label: compareLabel[value] }))]} />
+            {comparePeriod && <Field label="Over how many days"><input type="number" min={1} className="input num" value={r.compare_period ?? ''} onChange={e => setR({ ...r, compare_period: e.target.value ? Number(e.target.value) : null })} /></Field>}
+          </div>}
+          {usesPeriod && <Field label={isVolumeMultiple(r) ? 'Average over how many days' : 'Period'}><input type="number" min={1} className="input num" value={r.period ?? ''} onChange={e => setR({ ...r, period: e.target.value ? Number(e.target.value) : null })} /></Field>}
           <div className="grid grid-cols-2 gap-3">
             <Select label="Condition" value={r.operator} onChange={v => setR({ ...r, operator: v as ServerRule['operator'] })} options={Object.entries(opText).map(([value, label]) => ({ value, label: `${label} (${value})` }))} />
             <Field label="Required value"><input type="number" step="any" className="input num" value={r.value ?? ''} disabled={!!r.compare_metric} onChange={e => setR({ ...r, value: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
@@ -93,7 +101,7 @@ export function RuleEditor({ rule, onClose, onSave }: { rule: ServerRule | null;
 }
 
 export default function UploadStrategy() {
-  const { toast, refreshLive } = useApp()
+  const { toast, refreshLive, notify } = useApp()
   const [phase, setPhase] = useState<Phase>('idle')
   const [file, setFile] = useState<File | null>(null)
   const [fileErr, setFileErr] = useState<string | null>(null)
@@ -130,6 +138,7 @@ export default function UploadStrategy() {
       const r = await api.extract(id)
       setRules(r.rules); setInfo({ pages: r.pageCount, model: r.model, warnings: r.warnings }); setPhase('review'); refreshLive()
       toast({ kind: 'success', title: `${r.rules.length} rule(s) extracted`, body: 'Review them carefully before confirming.' })
+      notify('extraction', 'Rules ready to review', `${name.trim()}: ${r.rules.length} rule(s) found`)
     } catch (e) { fail(e); setPhase('ready') }
   }
   const save = async (confirm: boolean) => {
@@ -148,9 +157,9 @@ export default function UploadStrategy() {
   const checks = file && !fileErr ? [
     { l: 'File format', v: 'PDF', done: true },
     { l: 'File size', v: `${sz(file.size)} of ${MAX_MB} MB`, done: true },
-    { l: 'Document readability', v: phase === 'review' || phase === 'saved' ? 'Text layer found' : 'Checked on extraction', done: phase === 'review' || phase === 'saved' },
+    { l: 'Document readability', v: phase === 'review' || phase === 'saved' ? 'Text found' : 'Checked on extraction', done: phase === 'review' || phase === 'saved' },
     { l: 'Page count', v: info ? `${info.pages} pages` : '—', done: !!info },
-    { l: 'Extraction status', v: phase === 'extracting' ? 'Running…' : info ? `Complete (${info.model})` : 'Not started', done: !!info },
+    { l: 'Extraction status', v: phase === 'extracting' ? 'Running…' : info ? `Complete` : 'Not started', done: !!info },
   ] : []
 
   return (

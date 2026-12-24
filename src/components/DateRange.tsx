@@ -3,14 +3,15 @@ import { Field, Select } from './ui/primitives'
 import { cn, fmtDate, iso } from '../lib/utils'
 
 export interface Range { start: string; end: string }
-export const TODAY = new Date('2026-10-31')
+/** The latest selectable day: today, at midnight. */
+export const TODAY = new Date(new Date().toISOString().slice(0, 10))
 const yrs = (n: number): Range => ({ start: iso(new Date(TODAY.getFullYear() - n, TODAY.getMonth(), TODAY.getDate())), end: iso(TODAY) })
 
 export const presets: { label: string; range: () => Range }[] = [
   { label: '2022–2023', range: () => ({ start: '2022-01-01', end: '2023-12-31' }) },
   { label: '2023–2024', range: () => ({ start: '2023-01-01', end: '2024-12-31' }) },
   { label: '2024–2025', range: () => ({ start: '2024-01-01', end: '2025-12-31' }) },
-  { label: '2025–2026', range: () => ({ start: '2025-01-01', end: iso(TODAY) }) },
+  { label: '2025–2026', range: () => ({ start: '2025-01-01', end: iso(TODAY) < '2026-12-31' ? iso(TODAY) : '2026-12-31' }) },
   { label: 'Last 1 Year', range: () => yrs(1) },
   { label: 'Last 2 Years', range: () => yrs(2) },
   { label: 'Last 5 Years', range: () => yrs(5) },

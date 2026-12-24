@@ -104,3 +104,6 @@ input[type='range'], input[type='checkbox'] { accent-color: rgb(var(--accent)); 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Settings > Density. Spacing and type are in rem, so one value tightens the whole interface. */
+html[data-density='compact'] { font-size: 14.5px; }

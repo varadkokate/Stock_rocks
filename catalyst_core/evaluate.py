@@ -2,7 +2,7 @@ from __future__ import annotations
 import json, re
 from pathlib import Path
 from collections import Counter
-from .extractor import extract_rules, HYBRID_ID
+from .extractor import extract_rules, PARSER_ID
 from .pdfs import extract_pdf
 
 DATA = Path(__file__).resolve().parent / "data" / "manual_eval.jsonl"
@@ -39,7 +39,7 @@ def main() -> None:
             totals[key] += result[key]
     precision = totals["tp"] / (totals["tp"] + totals["fp"]) if totals["tp"] + totals["fp"] else 0
     recall = totals["tp"] / (totals["tp"] + totals["fn"]) if totals["tp"] + totals["fn"] else 0
-    report = {"extractor": HYBRID_ID, "dataset": "manual demo PDF smoke set (2 documents; smoke coverage only)", "documents": per_doc,
+    report = {"extractor": PARSER_ID, "dataset": "manual demo PDF smoke set (2 documents; smoke coverage only)", "documents": per_doc,
               "micro": {"tp": totals["tp"], "fp": totals["fp"], "fn": totals["fn"], "precision": precision, "recall": recall,
                         "f1": 2 * precision * recall / (precision + recall) if precision + recall else 0}}
     output = DATA.parent / "evaluation-report.json"

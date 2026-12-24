@@ -1,10 +1,11 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import './index.css'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { AppProvider } from './context/AppContext'
 import AppShell from './layouts/AppShell'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import Overview from './pages/Overview'
 import UploadStrategy from './pages/UploadStrategy'
 import MyStrategies from './pages/MyStrategies'
@@ -24,8 +25,10 @@ function Gate() {
   if (a.loading) return <div className="flex min-h-screen items-center justify-center text-sm text-mute">Loading…</div>
   if (a.recovery) return <ResetPassword />
   if (!a.session) return <AuthPage />
+  // After signing in, open the user's own strategies; the Overview page still shows sample figures.
+  if (!window.location.hash) window.history.replaceState(null, '', '#/strategies')
   return (
-    <AppProvider>
+    <AppProvider key={a.session.user.id}>
       <HashRouter>
         <Routes>
           <Route element={<AppShell />}>
@@ -40,7 +43,7 @@ function Gate() {
             <Route path="trades" element={<TradeHistory />} />
             <Route path="reports" element={<Reports />} />
             <Route path="settings" element={<Settings />} />
-            <Route path="*" element={<Overview />} />
+            <Route path="*" element={<Navigate to="/strategies" replace />} />
           </Route>
         </Routes>
       </HashRouter>
@@ -48,4 +51,4 @@ function Gate() {
   )
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><AuthProvider><Gate /></AuthProvider></React.StrictMode>)
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><ErrorBoundary><AuthProvider><Gate /></AuthProvider></ErrorBoundary></React.StrictMode>)

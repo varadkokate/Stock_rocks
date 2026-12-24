@@ -6,6 +6,7 @@ import { useApp, type LiveStock } from '../context/AppContext'
 import { api, ApiError, type Candle, type SymbolHit } from '../lib/api'
 import { Badge, Card, CardHeader, ChartSkeleton, ChartTooltip, Delta, EmptyState, ErrorState, MetricCard, PageHeader, Segmented } from '../components/ui/primitives'
 import { cn, fmtDate, iso } from '../lib/utils'
+import { useAuth } from '../context/AuthContext'
 
 const read = <T,>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) ?? '') as T } catch { return d } }
 const key = (s: LiveStock) => `${s.exchange}:${s.symbol}`
@@ -13,10 +14,11 @@ const key = (s: LiveStock) => `${s.exchange}:${s.symbol}`
 export default function StockScreener() {
   const { selected, selectLive, toast, settings } = useApp()
   const nav = useNavigate()
+  const uid = useAuth().user?.id ?? ''
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<SymbolHit[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [searched, setSearched] = useState(false)
-  const [recent, setRecent] = useState<LiveStock[]>(() => read('q.recent', []))
-  const [watch, setWatch] = useState<LiveStock[]>(() => read('q.watch', []))
+  const [recent, setRecent] = useState<LiveStock[]>(() => read(`q.recent.${uid}`, []))
+  const [watch, setWatch] = useState<LiveStock[]>(() => read(`q.watch.${uid}`, []))
   const [range, setRange] = useState<'1M' | '3M' | '6M' | '1Y' | '5Y'>('6M')
   const [data, setData] = useState<Awaited<ReturnType<typeof api.prices>> | null>(null); const [dErr, setDErr] = useState<string | null>(null); const [dLoading, setDLoading] = useState(false)
 
@@ -42,10 +44,10 @@ export default function StockScreener() {
 
   const choose = (h: LiveStock) => {
     selectLive({ symbol: h.symbol, exchange: h.exchange, name: h.name })
-    setRecent(r => { const n = [{ symbol: h.symbol, exchange: h.exchange, name: h.name }, ...r.filter(x => key(x) !== key(h))].slice(0, 8); localStorage.setItem('q.recent', JSON.stringify(n)); return n })
+    setRecent(r => { const n = [{ symbol: h.symbol, exchange: h.exchange, name: h.name }, ...r.filter(x => key(x) !== key(h))].slice(0, 8); localStorage.setItem(`q.recent.${uid}`, JSON.stringify(n)); return n })
     toast({ kind: 'success', title: `${h.name ?? h.symbol} selected`, body: `${h.exchange}:${h.symbol}` })
   }
-  const toggleWatch = (h: LiveStock) => setWatch(w => { const n = w.some(x => key(x) === key(h)) ? w.filter(x => key(x) !== key(h)) : [...w, { symbol: h.symbol, exchange: h.exchange, name: h.name }]; localStorage.setItem('q.watch', JSON.stringify(n)); return n })
+  const toggleWatch = (h: LiveStock) => setWatch(w => { const n = w.some(x => key(x) === key(h)) ? w.filter(x => key(x) !== key(h)) : [...w, { symbol: h.symbol, exchange: h.exchange, name: h.name }]; localStorage.setItem(`q.watch.${uid}`, JSON.stringify(n)); return n })
   const isWatched = (h: LiveStock) => watch.some(x => key(x) === key(h))
 
   const stats = useMemo(() => {
@@ -84,7 +86,7 @@ export default function StockScreener() {
             <div><span className="rounded-md bg-brand/15 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-brand">Selected stock</span><h2 className="mt-2 text-2xl font-semibold">{selected.name ?? selected.symbol}</h2><div className="num mt-1 text-sm font-semibold text-mute">{key(selected)}{data?.stock.currency ? ` · ${data.stock.currency}` : ''}</div></div>
             <button className="btn-primary" onClick={() => nav('/analysis')}><CandlestickChart size={15} />Analyze with a strategy</button>
           </div>
-          <div className="mt-5 flex items-center justify-between"><span className="text-sm font-semibold">Daily closing price</span><Segmented options={['1M', '3M', '6M', '1Y', '5Y'] as const} value={range} onChange={setRange} size="sm" /></div>
+          <div className="mt-5 flex items-center justify-between"><span className="text-sm font-semibold">Daily closing price <span className="font-normal text-mute">· completed days only</span></span><Segmented options={['1M', '3M', '6M', '1Y', '5Y'] as const} value={range} onChange={setRange} size="sm" /></div>
           {dLoading ? <div className="mt-3"><ChartSkeleton h={320} /></div> : dErr ? <div className="mt-3"><ErrorState title="Price data unavailable" body={dErr} /></div> : data && stats ? (<>
             <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
               <MetricCard label="Last close" value={stats.last.close.toLocaleString('en-IN', { maximumFractionDigits: 2 })} sub={fmtDate(stats.last.date)} />

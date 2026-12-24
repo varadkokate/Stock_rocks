@@ -7,6 +7,7 @@ export class TtlCache<V> {
     if (e.exp < Date.now()) { this.m.delete(k); return undefined }
     return e.v
   }
+  clear() { this.m.clear() }
   set(k: string, v: V) {
     if (this.m.size >= this.max) this.m.delete(this.m.keys().next().value as string)
     this.m.set(k, { v, exp: Date.now() + this.ttlMs })

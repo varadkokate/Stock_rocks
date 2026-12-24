@@ -8,6 +8,7 @@ import { env, missingEnv } from '../server/env'
 import { adminClient, anonClient, userClient } from '../server/lib/supabase'
 import { probeCoverage, searchSymbols, timeSeries } from '../server/services/twelvedata'
 import { ensureStock, getCandles } from '../server/services/marketData'
+import { pythonStatus } from '../server/services/pythonExtractor'
 import { runBacktest } from '../server/engine/backtest'
 import { normalizeRule, RuleSchema } from '../server/services/rules'
 
@@ -55,7 +56,7 @@ if (!m.supabase.length) {
 } else console.log('\n(Supabase checks skipped)')
 
 console.log('\n== Catalyst Core ==')
-await step('Python pretrained extractor health', async () => { const r = await fetch(`${e.pythonModelUrl}/health`); if (!r.ok) throw new Error(`HTTP ${r.status}`); const body = await r.json() as { extractor_model: string }; return body.extractor_model })
+await step('Catalyst Core is reachable and accepts our token', async () => { const r = await pythonStatus(); if (r.status !== 'ok') throw new Error(r.status); return `scanned PDFs: ${r.scannedPdfs ? 'yes' : 'no'}, AI model: ${r.aiModel ? 'on' : 'off'}` })
 
 if (!m.marketData.length) {
   console.log('\n== Twelve Data ==')

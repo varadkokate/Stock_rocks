@@ -27,10 +27,10 @@ export function SetupRequired() {
 }
 
 export function AuthPage() {
-  const { signIn, signUp, resetPassword } = useAuth()
+  const { signIn, signUp, resetPassword, notice } = useAuth()
   const [mode, setMode] = useState<'in' | 'up' | 'reset'>('in')
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [info, setInfo] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null); const [info, setInfo] = useState<string | null>(notice)
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setErr(null); setInfo(null); setBusy(true)
     try {

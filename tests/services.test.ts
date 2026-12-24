@@ -1,15 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import PDFDocument from 'pdfkit'
 import { loadEnv, missingEnv, resetEnvCache } from '../server/env'
 import { _resetLimiter, mapStatistics, parseSeries, searchSymbols, setFetcher, setSleeper, timeSeries } from '../server/services/twelvedata'
 import { cacheCovers, findGaps, isIsoDate } from '../server/services/marketData'
-import { extractPdfText } from '../server/services/pdf'
+import { assertPdf, MAX_PDF_BYTES } from '../server/services/pdf'
 import { confirmationProblems, normalizeRule, quoteInSource, RuleSchema } from '../server/services/rules'
 import { createApp } from '../server/app'
 import type { AddressInfo } from 'node:net'
 
 const jsonRes = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-const makePdf = (lines: string[]) => new Promise<Buffer>(res => { const d = new PDFDocument(); const b: Buffer[] = []; d.on('data', x => b.push(x)); d.on('end', () => res(Buffer.concat(b))); lines.forEach(l => d.text(l)); d.end() })
 
 beforeEach(() => { process.env.STOCK_API_KEY = 'test-key'; process.env.STOCK_API_RATE_PER_MIN = '8'; resetEnvCache(); _resetLimiter(); setSleeper(async () => {}) })
 afterEach(() => {})
@@ -78,17 +76,12 @@ describe('market data helpers', () => {
   })
 })
 
-describe('PDF extraction', () => {
-  it('extracts text and page count from a real PDF', async () => {
-    const pdf = await makePdf(['Buy when RSI(14) is below 30.', 'Stop-loss at 5 percent.'])
-    const r = await extractPdfText(pdf)
-    expect(r.pageCount).toBe(1); expect(r.text).toContain('RSI(14) is below 30'); expect(r.text).toContain('[Page 1]')
-  })
-  it('rejects non-PDF, empty and text-less PDFs', async () => {
-    await expect(extractPdfText(Buffer.from('hello'))).rejects.toMatchObject({ code: 'NOT_A_PDF' })
-    await expect(extractPdfText(Buffer.alloc(0))).rejects.toMatchObject({ code: 'EMPTY_FILE' })
-    const blank = await new Promise<Buffer>(res => { const d = new PDFDocument(); const b: Buffer[] = []; d.on('data', x => b.push(x)); d.on('end', () => res(Buffer.concat(b))); d.addPage(); d.end() })
-    await expect(extractPdfText(blank)).rejects.toMatchObject({ code: 'NO_TEXT_LAYER' })
+// Reading the text of a PDF moved entirely to the Python service; see tests_py/test_service.py and tests_py/test_pdf.py.
+describe('PDF upload checks', () => {
+  it('rejects non-PDF, empty and oversized files by content, not by name', () => {
+    const code = (b: Buffer) => { try { assertPdf(b); return 'ok' } catch (e) { return (e as { code: string }).code } }
+    expect(code(Buffer.from('hello'))).toBe('NOT_A_PDF'); expect(code(Buffer.from('PK\x03\x04 fake.pdf'))).toBe('NOT_A_PDF'); expect(code(Buffer.alloc(0))).toBe('EMPTY_FILE')
+    expect(code(Buffer.concat([Buffer.from('%PDF-1.7'), Buffer.alloc(MAX_PDF_BYTES)]))).toBe('FILE_TOO_LARGE'); expect(code(Buffer.from('%PDF-1.7 ...'))).toBe('ok')
   })
 })
 
@@ -98,10 +91,12 @@ describe('rule validation', () => {
   it('confirmation gate: unsupported / unacknowledged ambiguous rules block confirmation', () => {
     const ok = RuleSchema.parse(raw({}))
     expect(confirmationProblems([normalizeRule(ok)])).toEqual([])
-    const amb = normalizeRule(RuleSchema.parse(raw({ metric: 'sma', period: null, value: 100 })))
+    const amb = normalizeRule(RuleSchema.parse(raw({ metric: 'sma', period: 50, value: 100, confidence: 0.4 })))
     expect(confirmationProblems([ok, amb])[0]).toMatch(/ambiguous/)
     expect(confirmationProblems([ok, { ...amb, user_acknowledged: true }])).toEqual([])
     expect(confirmationProblems([normalizeRule(RuleSchema.parse(raw({ metric: 'unsupported' })))])[0]).toMatch(/unsupported/)
+    const broken = normalizeRule(RuleSchema.parse(raw({ metric: 'sma', period: null, value: 100 })))
+    expect(confirmationProblems([ok, { ...broken, user_acknowledged: true }])[0]).toMatch(/needs a moving-average period/)
     expect(confirmationProblems([])[0]).toMatch(/At least one/)
   })
   it('quote grounding ignores whitespace/punctuation differences', () => { expect(quoteInSource('RSI (14)  is below 30', 'Buy when RSI (14) is\nbelow 30.')).toBe(true) })
@@ -114,7 +109,7 @@ describe('HTTP API error handling', () => {
     const srv = createApp().listen(0); const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`
     try {
       const h = await (await fetch(base + '/api/health')).json() as any
-      expect(h.services.supabase.configured).toBe(false); expect(JSON.stringify(h)).not.toContain('test-key')
+      expect(h).toEqual({ ok: true })
       expect((await fetch(base + '/api/strategies')).status).toBe(401)
       const r = await fetch(base + '/api/stocks/search?q=a', { headers: { Authorization: 'Bearer abc' } })
       expect(r.status).toBe(503); expect(((await r.json()) as any).error.code).toBe('NOT_CONFIGURED')
