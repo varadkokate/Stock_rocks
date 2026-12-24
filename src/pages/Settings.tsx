@@ -5,7 +5,7 @@ import { Card, Field, NumberField, PageHeader, Segmented, Select, Toggle } from 
 import { cn } from '../lib/utils'
 
 const Section = ({ icon, title, sub, children }: { icon: ReactNode; title: string; sub: string; children: ReactNode }) => (
-  <Card><div className="mb-4 flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/15 text-brand">{icon}</div><div><h3 className="font-bold">{title}</h3><p className="text-xs text-mute">{sub}</p></div></div>{children}</Card>
+  <Card><div className="mb-4 flex items-center gap-3"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/15 text-brand">{icon}</div><div><h3 className="font-semibold">{title}</h3><p className="text-xs text-mute">{sub}</p></div></div>{children}</Card>
 )
 
 export default function Settings() {
@@ -18,12 +18,12 @@ export default function Settings() {
       <PageHeader title="Settings" sub="Preferences are stored in local frontend state for this demo session." actions={<><button className="btn-ghost" disabled={!dirty} onClick={() => { setDraft(settings); toast({ kind: 'info', title: 'Changes discarded' }) }}><RotateCcw size={15} />Discard</button><button className="btn-primary" disabled={!dirty} onClick={() => { updateSettings(draft); toast({ kind: 'success', title: 'Settings saved' }) }}><Save size={15} />Save changes</button></>} />
       <div className="grid gap-6 xl:grid-cols-2">
         <Section icon={<User size={18} />} title="User profile" sub="Shown in the sidebar and reports">
-          <div className="mb-4 flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-brand to-cyan text-xl font-bold text-white">{draft.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</div><button className="btn-ghost !text-xs" onClick={() => toast({ kind: 'info', title: 'Avatar upload comes with accounts in Part 2' })}>Change photo</button></div>
+          <div className="mb-4 flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center rounded-full bg-accent text-xl font-semibold text-white">{draft.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</div><button className="btn-ghost !text-xs" onClick={() => toast({ kind: 'info', title: 'Avatar upload comes with accounts in Part 2' })}>Change photo</button></div>
           <div className="grid gap-4 sm:grid-cols-2"><Field label="Full name"><input className="input" value={draft.name} onChange={e => set({ name: e.target.value })} /></Field><Field label="Role"><input className="input" value={draft.role} onChange={e => set({ role: e.target.value })} /></Field><div className="sm:col-span-2"><Field label="Email"><input className="input" type="email" value={draft.email} onChange={e => set({ email: e.target.value })} /></Field></div></div>
         </Section>
         <Section icon={<Palette size={18} />} title="Theme & display" sub="Applies instantly">
           <label className="label">Theme</label>
-          <div className="mb-4 grid grid-cols-2 gap-3">{(['dark', 'light'] as const).map(t => <button key={t} onClick={() => set({ theme: t })} className={cn('flex items-center gap-3 rounded-xl border p-3.5 text-left transition', draft.theme === t ? 'border-brand bg-brand/10' : 'border-line hover:border-brand/40')}>{t === 'dark' ? <Moon size={18} /> : <Sun size={18} />}<div><div className="text-sm font-bold capitalize">{t}</div><div className="text-xs text-mute">{t === 'dark' ? 'Easy on the eyes' : 'High daylight contrast'}</div></div></button>)}</div>
+          <div className="mb-4 grid grid-cols-2 gap-3">{(['dark', 'light'] as const).map(t => <button key={t} onClick={() => set({ theme: t })} className={cn('flex items-center gap-3 rounded-xl border p-3.5 text-left transition', draft.theme === t ? 'border-brand bg-brand/10' : 'border-line hover:border-brand/40')}>{t === 'dark' ? <Moon size={18} /> : <Sun size={18} />}<div><div className="text-sm font-semibold capitalize">{t}</div><div className="text-xs text-mute">{t === 'dark' ? 'Easy on the eyes' : 'High daylight contrast'}</div></div></button>)}</div>
           <div className="grid gap-4 sm:grid-cols-2"><Select label="Density" value={draft.density} onChange={v => set({ density: v as S['density'] })} options={['Comfortable', 'Compact']} /><Select label="Currency display" value={draft.currency} onChange={v => set({ currency: v as S['currency'] })} options={['INR (₹)', 'USD ($)']} /></div>
           <Toggle checked={draft.animations} onChange={b => set({ animations: b })} label="Animations & particles" sub="Turn off for a calmer interface (also follows your OS reduced-motion setting)" />
         </Section>

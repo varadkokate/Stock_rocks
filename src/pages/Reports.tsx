@@ -14,7 +14,7 @@ const kinds = ['All', ...Object.keys(icons)]
 function Spark({ id }: { id: string }) {
   const r = rng(hash(id)); let v = 0
   const d = Array.from({ length: 24 }, (_, i) => ({ i, v: (v += (r() - 0.35) * 10) }))
-  return <div className="h-12"><ResponsiveContainer><AreaChart data={d}><defs><linearGradient id={'s' + id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3987FF" stopOpacity={0.4} /><stop offset="100%" stopColor="#3987FF" stopOpacity={0} /></linearGradient></defs><Area dataKey="v" stroke="#3987FF" strokeWidth={1.8} fill={`url(#s${id})`} isAnimationActive={false} /></AreaChart></ResponsiveContainer></div>
+  return <div className="h-12"><ResponsiveContainer><AreaChart data={d}><defs><linearGradient id={'s' + id} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--brand))" stopOpacity={0.22} /><stop offset="100%" stopColor="rgb(var(--brand))" stopOpacity={0} /></linearGradient></defs><Area dataKey="v" stroke="rgb(var(--brand))" strokeWidth={1.8} fill={`url(#s${id})`} isAnimationActive={false} /></AreaChart></ResponsiveContainer></div>
 }
 
 export default function Reports() {
@@ -39,9 +39,9 @@ export default function Reports() {
       <PageHeader title="Reports" sub="Generated report previews. Viewing, PDF, CSV and sharing are frontend simulations in this part." actions={<><DemoTag label="SAMPLE REPORTS" /><Select value={kind} onChange={setKind} options={kinds} className="w-64" /></>} />
       <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
         {list.map((r, i) => (
-          <motion.div key={r.id} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} whileHover={{ y: -3 }} className="surface flex flex-col p-5 transition hover:border-brand/40">
+          <motion.div key={r.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="surface flex flex-col p-5 transition hover:border-brand/40">
             <div className="flex items-start gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/15 text-brand">{icons[r.kind]}</div>
-              <div className="min-w-0 flex-1"><h3 className="font-bold leading-tight">{r.kind}</h3><div className="mt-1 text-xs text-mute">Generated {fmtDate(r.date)}</div></div></div>
+              <div className="min-w-0 flex-1"><h3 className="font-semibold leading-tight">{r.kind}</h3><div className="mt-1 text-xs text-mute">Generated {fmtDate(r.date)}</div></div></div>
             <div className="mt-4 flex flex-wrap gap-2"><Badge tone="brand">{r.stock}</Badge><Badge>{getStrategy(r.strategy).name}</Badge><Badge tone="cyan"><CalendarRange size={11} />{r.period}</Badge></div>
             <div className="mt-3"><Spark id={r.id} /></div>
             <div className="mt-2 grid grid-cols-3 gap-2">{r.metrics.map(([k, v]) => <div key={k} className="rounded-lg bg-elev/50 p-2.5"><div className="num text-sm font-semibold">{v}</div><div className="text-[10px] uppercase tracking-wider text-mute">{k}</div></div>)}</div>
@@ -60,13 +60,13 @@ export default function Reports() {
         {view && (
           <div className="space-y-5">
             <div className="rounded-xl border border-line bg-elev/30 p-5">
-              <div className="flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-bold"><FileText size={16} className="text-brand" />Quantora Report</div><DemoTag /></div>
-              <h3 className="mt-3 text-xl font-extrabold">{view.kind}</h3>
+              <div className="flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-semibold"><FileText size={16} className="text-brand" />Quantora Report</div><DemoTag /></div>
+              <h3 className="mt-3 text-xl font-semibold">{view.kind}</h3>
               <div className="mt-1 text-sm text-mute">{view.stock} · {getStrategy(view.strategy).name} · {view.period}</div>
               <Spark id={view.id} />
               <div className="mt-3 grid grid-cols-3 gap-3">{view.metrics.map(([k, v]) => <div key={k} className="rounded-lg border border-line p-3"><div className="num text-lg font-semibold">{v}</div><div className="text-xs text-mute">{k}</div></div>)}</div>
             </div>
-            <div className="space-y-2 text-sm text-mute"><h4 className="font-bold text-ink">Summary</h4><p>This is a placeholder preview. In the finished product this page will show the full rule-by-rule evaluation, charts, trade list and methodology for the selected stock, strategy and time period.</p><ul className="list-disc space-y-1 pl-5"><li>Generated on {fmtDate(view.date)}</li><li>All values shown are simulated demo data</li><li>Not investment advice</li></ul></div>
+            <div className="space-y-2 text-sm text-mute"><h4 className="font-semibold text-ink">Summary</h4><p>This is a placeholder preview. In the finished product this page will show the full rule-by-rule evaluation, charts, trade list and methodology for the selected stock, strategy and time period.</p><ul className="list-disc space-y-1 pl-5"><li>Generated on {fmtDate(view.date)}</li><li>All values shown are simulated demo data</li><li>Not investment advice</li></ul></div>
           </div>
         )}
       </Modal>

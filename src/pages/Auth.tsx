@@ -9,8 +9,8 @@ import { cn } from '../lib/utils'
 function Frame({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative flex min-h-screen items-center justify-center p-4">
-      <div className="pointer-events-none absolute inset-0"><div className="absolute -left-40 -top-40 h-[480px] w-[480px] rounded-full bg-brand/10 blur-[120px]" /><div className="absolute -right-40 top-1/3 h-[420px] w-[420px] rounded-full bg-cyan/[0.07] blur-[120px]" /></div>
-      <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="surface gradient-border glass relative w-full max-w-md p-7">
+      <div className="pointer-events-none absolute inset-0"><div className="absolute inset-0 bg-gradient-to-b from-panel to-bg" /></div>
+      <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="surface gradient-border !shadow-pop relative w-full max-w-[420px] p-8">
         <div className="mb-6 flex justify-center"><Logo /></div>{children}
       </motion.div>
     </div>
@@ -43,7 +43,7 @@ export function AuthPage() {
   }
   return (
     <Frame>
-      <h1 className="text-center text-xl font-extrabold">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create your account' : 'Reset your password'}</h1>
+      <h1 className="text-center text-xl font-semibold">{mode === 'in' ? 'Sign in' : mode === 'up' ? 'Create your account' : 'Reset your password'}</h1>
       <p className="mt-1 text-center text-sm text-mute">{mode === 'reset' ? "We'll email you a reset link." : 'Upload strategies, analyze stocks, run backtests.'}</p>
       <form onSubmit={submit} className="mt-6 space-y-4">
         {mode === 'up' && <Field label="Full name"><input className="input" required value={name} onChange={e => setName(e.target.value)} autoComplete="name" /></Field>}
@@ -71,7 +71,7 @@ export function ResetPassword() {
   }
   return (
     <Frame>
-      <h1 className="text-center text-xl font-extrabold">Choose a new password</h1>
+      <h1 className="text-center text-xl font-semibold">Choose a new password</h1>
       <form onSubmit={submit} className="mt-6 space-y-4">
         <Field label="New password"><input className="input" type="password" required value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" /></Field>
         <Field label="Confirm password"><input className="input" type="password" required value={pw2} onChange={e => setPw2(e.target.value)} autoComplete="new-password" /></Field>

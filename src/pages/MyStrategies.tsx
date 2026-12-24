@@ -88,9 +88,9 @@ export default function MyStrategies() {
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <AnimatePresence>
               {list.map((s, i) => (
-                <motion.div layout key={s.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: i * 0.04 }} whileHover={{ y: -3 }} className="surface flex flex-col p-5 transition hover:border-brand/40">
+                <motion.div layout key={s.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: i * 0.04 }} className="surface flex flex-col p-5 transition hover:border-brand/40">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0"><div className="mb-2 flex items-center gap-2">{badge(s)}<Badge>{s.category}</Badge></div><h3 className="truncate text-base font-bold">{s.name}</h3></div>{menu(s)}
+                    <div className="min-w-0"><div className="mb-2 flex items-center gap-2">{badge(s)}<Badge>{s.category}</Badge></div><h3 className="truncate text-base font-semibold">{s.name}</h3></div>{menu(s)}
                   </div>
                   <p className="mt-1.5 line-clamp-2 min-h-[2rem] text-xs text-mute">{s.description || 'No description'}</p>
                   <div className="mt-3 flex items-center gap-1.5 text-xs text-mute"><FileText size={13} className="text-down" /><span className="truncate">{s.pdf_filename ?? 'No PDF'}</span></div>

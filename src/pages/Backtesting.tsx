@@ -11,8 +11,8 @@ import { TradeDrawer, TradeTable } from '../components/domain'
 import { Card, CardHeader, ChartSkeleton, ChartTooltip, Badge, EmptyState, MetricCard, NumberField, PageHeader, Pagination, Segmented, Select, CardSkeleton } from '../components/ui/primitives'
 import { cn, compactInr, fmtDate, inr, pct } from '../lib/utils'
 
-const axis = { tick: { fill: 'rgb(var(--mute))', fontSize: 11 }, axisLine: false, tickLine: false } as const
-const grid = <CartesianGrid stroke="rgb(var(--line))" strokeOpacity={0.5} vertical={false} />
+const axis = { tick: { fill: 'rgb(var(--mute))', fontSize: 11 }, axisLine: { stroke: 'rgb(var(--line))' }, tickLine: false } as const
+const grid = <CartesianGrid stroke="rgb(var(--line))" fill="rgb(var(--panel))" fillOpacity={0.6} vertical={false} />
 const filters = ['All', 'Winning', 'Losing', 'Target achieved', 'Stop loss triggered'] as const
 
 export default function Backtesting() {
@@ -59,7 +59,7 @@ export default function Backtesting() {
     (filter === 'All' || (filter === 'Winning' && t.pnl > 0) || (filter === 'Losing' && t.pnl < 0) || (filter === 'Target achieved' && t.outcome === 'Target Hit') || (filter === 'Stop loss triggered' && t.outcome === 'Stop Loss')) &&
     (!dr.from || t.entryDate >= dr.from) && (!dr.to || t.exitDate <= dr.to)).sort((a, b) => b.entryDate.localeCompare(a.entryDate)), [trades, filter, dr])
   const pageSize = 10, pages = Math.max(1, Math.ceil(shown.length / pageSize))
-  const pie = [{ name: 'Target hit', v: st.targetHits, c: '#16C784' }, { name: 'Stop loss', v: st.stopHits, c: '#FF5268' }, { name: 'Time exit', v: st.timeExits, c: '#FFB84D' }]
+  const pie = [{ name: 'Target hit', v: st.targetHits, c: 'rgb(var(--up))' }, { name: 'Stop loss', v: st.stopHits, c: 'rgb(var(--down))' }, { name: 'Time exit', v: st.timeExits, c: 'rgb(var(--warn))' }]
   const label = (b: string) => bucket === 'Yearly' ? b : bucket === 'Monthly' ? new Date(b + '-01').toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }) : new Date(b).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
 
   return (
@@ -114,40 +114,40 @@ export default function Backtesting() {
             <MetricCard label="Risk / reward" value={'1 : ' + st.rr.toFixed(2)} tone={st.rr >= 1 ? 'cyan' : 'warn'} icon={<Scale size={15} />} sub="avg win ÷ avg loss" />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Performance</h2><Segmented options={['Daily', 'Weekly', 'Monthly', 'Yearly'] as const} value={bucket} onChange={setBucket} size="sm" /></div>
+          <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Performance</h2><Segmented options={['Daily', 'Weekly', 'Monthly', 'Yearly'] as const} value={bucket} onChange={setBucket} size="sm" /></div>
           <div className="grid gap-6 xl:grid-cols-2">
             <Card><CardHeader title="Equity curve" sub={`Account value, ${bucket.toLowerCase()} · starting ${inr(c.capital)}`} />
               <div className="h-[270px]"><ResponsiveContainer><AreaChart data={eq} margin={{ left: 0, right: 8 }}>
-                <defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3987FF" stopOpacity={0.4} /><stop offset="100%" stopColor="#3987FF" stopOpacity={0} /></linearGradient></defs>
-                {grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={62} domain={['auto', 'auto']} tickFormatter={compactInr} />
+                <defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--brand))" stopOpacity={0.22} /><stop offset="100%" stopColor="rgb(var(--brand))" stopOpacity={0} /></linearGradient></defs>
+                {grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={72} domain={['auto', 'auto']} tickFormatter={compactInr} />
                 <RTooltip content={<ChartTooltip fmt={v => inr(v)} />} /><ReferenceLine y={c.capital} stroke="rgb(var(--mute))" strokeDasharray="4 4" />
-                <Area dataKey="equity" name="Equity" stroke="#3987FF" strokeWidth={2.4} fill="url(#eqg)" animationDuration={900} /></AreaChart></ResponsiveContainer></div></Card>
+                <Area type="monotone" dataKey="equity" name="Equity" stroke="rgb(var(--brand))" strokeWidth={1.75} fill="url(#eqg)" animationDuration={900} /></AreaChart></ResponsiveContainer></div></Card>
             <Card><CardHeader title="Profit / loss" sub={`Net result per ${bucket.toLowerCase().replace('ly', '')} period`} />
-              <div className="h-[270px]"><ResponsiveContainer><BarChart data={eq} margin={{ left: 0, right: 8 }}>{grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={62} tickFormatter={compactInr} />
+              <div className="h-[270px]"><ResponsiveContainer><BarChart data={eq} margin={{ left: 0, right: 8 }}>{grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={72} tickFormatter={compactInr} />
                 <RTooltip content={<ChartTooltip fmt={v => inr(v)} />} /><ReferenceLine y={0} stroke="rgb(var(--line))" />
-                <Bar dataKey="pnl" name="P/L" radius={[3, 3, 0, 0]} animationDuration={800}>{eq.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? '#16C784' : '#FF5268'} />)}</Bar></BarChart></ResponsiveContainer></div></Card>
+                <Bar dataKey="pnl" name="P/L" radius={[2, 2, 0, 0]} animationDuration={800}>{eq.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? 'rgb(var(--up))' : 'rgb(var(--down))'} />)}</Bar></BarChart></ResponsiveContainer></div></Card>
             <Card><CardHeader title="Monthly returns" sub="% of initial capital" />
               <div className="h-[250px]"><ResponsiveContainer><BarChart data={monthly} margin={{ left: 0, right: 8 }}>{grid}<XAxis dataKey="month" tickFormatter={m => new Date(m + '-01').toLocaleDateString('en-IN', { month: 'short', year: '2-digit' })} {...axis} minTickGap={20} /><YAxis {...axis} width={44} tickFormatter={v => v + '%'} />
                 <RTooltip content={<ChartTooltip fmt={v => v + '%'} />} /><ReferenceLine y={0} stroke="rgb(var(--line))" />
-                <Bar dataKey="ret" name="Return" radius={[3, 3, 0, 0]}>{monthly.map((d, i) => <Cell key={i} fill={d.ret >= 0 ? '#20D5D2' : '#FF5268'} />)}</Bar></BarChart></ResponsiveContainer></div></Card>
+                <Bar dataKey="ret" name="Return" radius={[2, 2, 0, 0]}>{monthly.map((d, i) => <Cell key={i} fill={d.ret >= 0 ? 'rgb(var(--cyan))' : 'rgb(var(--down))'} />)}</Bar></BarChart></ResponsiveContainer></div></Card>
             <Card><CardHeader title="Winning vs losing trades" sub={`Count per ${bucket.toLowerCase().replace('ly', '')} period`} />
               <div className="h-[250px]"><ResponsiveContainer><BarChart data={eq} margin={{ left: 0, right: 8 }}>{grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={30} allowDecimals={false} />
-                <RTooltip content={<ChartTooltip />} /><Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="wins" name="Winning" stackId="a" fill="#16C784" /><Bar dataKey="losses" name="Losing" stackId="a" fill="#FF5268" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div></Card>
+                <RTooltip content={<ChartTooltip />} /><Legend iconType="square" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+                <Bar dataKey="wins" name="Winning" stackId="a" fill="rgb(var(--up))" /><Bar dataKey="losses" name="Losing" stackId="a" fill="rgb(var(--down))" radius={[2, 2, 0, 0]} /></BarChart></ResponsiveContainer></div></Card>
             <Card><CardHeader title="Target vs stop-loss distribution" sub="How trades closed" />
               <div className="flex h-[240px] items-center"><div className="h-full flex-1"><ResponsiveContainer><PieChart><Pie data={pie} dataKey="v" nameKey="name" innerRadius="58%" outerRadius="85%" paddingAngle={3} stroke="none" animationDuration={800}>{pie.map(p => <Cell key={p.name} fill={p.c} />)}</Pie><RTooltip content={<ChartTooltip />} /></PieChart></ResponsiveContainer></div>
                 <ul className="w-40 space-y-3 text-sm">{pie.map(p => <li key={p.name} className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full" style={{ background: p.c }} /><span className="text-mute">{p.name}</span><span className="num ml-auto font-semibold">{p.v}</span></li>)}</ul></div></Card>
             <Card><CardHeader title="Trade frequency" sub={`Trades closed per ${bucket.toLowerCase().replace('ly', '')} period`} />
-              <div className="h-[240px]"><ResponsiveContainer><BarChart data={eq} margin={{ left: 0, right: 8 }}>{grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={30} allowDecimals={false} /><RTooltip content={<ChartTooltip />} /><Bar dataKey="count" name="Trades" fill="#3987FF" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div></Card>
+              <div className="h-[240px]"><ResponsiveContainer><BarChart data={eq} margin={{ left: 0, right: 8 }}>{grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={30} allowDecimals={false} /><RTooltip content={<ChartTooltip />} /><Bar dataKey="count" name="Trades" fill="rgb(var(--brand))" radius={[2, 2, 0, 0]} /></BarChart></ResponsiveContainer></div></Card>
             <Card><CardHeader title="Drawdown" sub="Peak-to-trough decline in equity" />
-              <div className="h-[240px]"><ResponsiveContainer><AreaChart data={eq} margin={{ left: 0, right: 8 }}><defs><linearGradient id="ddg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#FF5268" stopOpacity={0} /><stop offset="100%" stopColor="#FF5268" stopOpacity={0.4} /></linearGradient></defs>{grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={44} tickFormatter={v => v + '%'} /><RTooltip content={<ChartTooltip fmt={v => v + '%'} />} /><Area dataKey="drawdown" name="Drawdown" stroke="#FF5268" strokeWidth={2} fill="url(#ddg)" /></AreaChart></ResponsiveContainer></div></Card>
+              <div className="h-[240px]"><ResponsiveContainer><AreaChart data={eq} margin={{ left: 0, right: 8 }}><defs><linearGradient id="ddg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--down))" stopOpacity={0} /><stop offset="100%" stopColor="rgb(var(--down))" stopOpacity={0.22} /></linearGradient></defs>{grid}<XAxis dataKey="key" tickFormatter={label} {...axis} minTickGap={30} /><YAxis {...axis} width={44} tickFormatter={v => v + '%'} /><RTooltip content={<ChartTooltip fmt={v => v + '%'} />} /><Area type="monotone" dataKey="drawdown" name="Drawdown" stroke="rgb(var(--down))" strokeWidth={1.75} fill="url(#ddg)" /></AreaChart></ResponsiveContainer></div></Card>
           </div>
 
           <Card pad={false}>
             <div className="p-5 pb-3"><CardHeader title="Trade performance breakdown" sub="Click any row for full trade details" />
               <div className="flex flex-wrap items-center gap-3">
                 <Segmented options={filters} value={filter} onChange={v => { setFilter(v); setPage(1) }} size="sm" />
-                <div className="ml-auto flex items-center gap-2 text-xs text-mute">Entry from<input type="date" aria-label="From" className="input num !w-auto !py-1.5" value={dr.from} onChange={e => { setDr({ ...dr, from: e.target.value }); setPage(1) }} />to<input type="date" aria-label="To" className="input num !w-auto !py-1.5" value={dr.to} onChange={e => { setDr({ ...dr, to: e.target.value }); setPage(1) }} />{(dr.from || dr.to) && <button className="font-semibold text-brand" onClick={() => setDr({ from: '', to: '' })}>Clear</button>}</div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-mute sm:ml-auto">Entry from<input type="date" aria-label="From" className="input num !w-auto !py-1.5" value={dr.from} onChange={e => { setDr({ ...dr, from: e.target.value }); setPage(1) }} />to<input type="date" aria-label="To" className="input num !w-auto !py-1.5" value={dr.to} onChange={e => { setDr({ ...dr, to: e.target.value }); setPage(1) }} />{(dr.from || dr.to) && <button className="font-semibold text-brand" onClick={() => setDr({ from: '', to: '' })}>Clear</button>}</div>
               </div></div>
             {shown.length === 0 ? <div className="p-5 pt-0"><EmptyState icon={<Crosshair size={24} />} title="No trades match these filters" body="Try clearing the date range or choosing another outcome." /></div> : <>
               <TradeTable trades={shown.slice((page - 1) * pageSize, page * pageSize)} onSelect={setSel} />

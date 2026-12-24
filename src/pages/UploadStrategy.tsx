@@ -21,9 +21,9 @@ function Stepper({ current }: { current: number }) {
       {steps.map((s, i) => {
         const done = i < current, active = i === current
         return (
-          <li key={s} className={cn('flex items-center gap-3 rounded-xl border p-3.5 transition', active ? 'border-brand bg-brand/10 shadow-glow' : done ? 'border-up/30 bg-up/5' : 'border-line bg-card/50')}>
-            <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold', done ? 'bg-up text-white' : active ? 'bg-brand text-white' : 'bg-elev text-mute')}>{done ? <Check size={15} /> : i + 1}</span>
-            <div><div className="text-[10px] font-bold uppercase tracking-wider text-mute">Step {i + 1}</div><div className="text-sm font-semibold">{s}</div></div>
+          <li key={s} className={cn('flex items-center gap-3 rounded-xl border p-3.5 transition', active ? 'border-brand/60 bg-brand/10' : done ? 'border-line bg-card' : 'border-line bg-card/40')}>
+            <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold', done ? 'bg-up/15 text-up' : active ? 'bg-accent text-white' : 'bg-elev text-mute')}>{done ? <Check size={15} /> : i + 1}</span>
+            <div><div className="text-[10px] font-semibold uppercase tracking-wider text-mute">Step {i + 1}</div><div className="text-sm font-semibold">{s}</div></div>
           </li>
         )
       })}
@@ -34,11 +34,11 @@ function Stepper({ current }: { current: number }) {
 export function RuleCard({ rule, onEdit, onDelete, onAck, index = 0, readOnly }: { rule: ServerRule; onEdit?: () => void; onDelete?: () => void; onAck?: (b: boolean) => void; index?: number; readOnly?: boolean }) {
   const needsAck = rule.ambiguous && !rule.user_acknowledged
   return (
-    <motion.div layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: Math.min(index, 8) * 0.05 }} className={cn('surface p-4', needsAck && 'border-warn/50')}>
+    <motion.div layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95 }} transition={{ delay: Math.min(index, 8) * 0.05 }} className={cn('surface p-4', needsAck && 'border-warn/50')}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-mute">Rule {index + 1}<Badge tone={rule.rule_type === 'entry' ? 'up' : rule.rule_type === 'stop_loss' ? 'down' : rule.rule_type === 'target' ? 'cyan' : 'brand'}>{typeLabel[rule.rule_type]}</Badge></div>
-          <h4 className="mt-1.5 text-[15px] font-bold">{ruleTitle(rule)}</h4>
+          <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-wider text-mute">Rule {index + 1}<Badge tone={rule.rule_type === 'entry' ? 'up' : rule.rule_type === 'stop_loss' ? 'down' : rule.rule_type === 'target' ? 'cyan' : 'brand'}>{typeLabel[rule.rule_type]}</Badge></div>
+          <h4 className="mt-1.5 text-[15px] font-semibold">{ruleTitle(rule)}</h4>
         </div>
         <Badge tone={rule.metric === 'unsupported' ? 'down' : needsAck ? 'warn' : 'up'} dot>{rule.metric === 'unsupported' ? 'Unsupported' : needsAck ? 'Needs review' : 'Valid'}</Badge>
       </div>
@@ -168,9 +168,9 @@ export default function UploadStrategy() {
                 <motion.div key="drop" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                   <div onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={e => { e.preventDefault(); setDrag(false); pick(e.dataTransfer.files[0]) }}
                     onClick={() => inputRef.current?.click()} role="button" tabIndex={0} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && inputRef.current?.click()}
-                    className={cn('cursor-pointer rounded-xl border-2 border-dashed p-8 text-center transition', drag ? 'border-brand bg-brand/10' : 'border-line hover:border-brand/60 hover:bg-brand/5')}>
-                    <div className="relative mx-auto mb-4 flex h-20 w-16 items-center justify-center rounded-lg border border-line bg-gradient-to-b from-elev to-card shadow-xl"><FileText size={30} className="text-down" /><span className="absolute -bottom-2 -right-3 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand to-cyan text-white shadow-glow"><UploadCloud size={15} /></span></div>
-                    <p className="font-bold">Drag & drop your strategy PDF</p>
+                    className={cn('cursor-pointer rounded-xl border border-dashed p-8 text-center transition', drag ? 'border-brand bg-brand/10' : 'border-line hover:border-brand/60 hover:bg-brand/5')}>
+                    <div className="relative mx-auto mb-4 flex h-20 w-16 items-center justify-center rounded-lg border border-line bg-elev"><FileText size={30} className="text-down" /><span className="absolute -bottom-2 -right-3 flex h-8 w-8 items-center justify-center rounded-full bg-accent text-white"><UploadCloud size={15} /></span></div>
+                    <p className="font-semibold">Drag & drop your strategy PDF</p>
                     <p className="mt-1 text-xs text-mute">or click to browse · PDF only · up to {MAX_MB} MB</p>
                     <button className="btn-primary mt-5" onClick={e => { e.stopPropagation(); inputRef.current?.click() }}><UploadCloud size={16} />Choose PDF</button>
                   </div>
@@ -181,7 +181,7 @@ export default function UploadStrategy() {
                 <motion.div key="file" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
                   <div className="flex items-center gap-3 rounded-xl border border-line bg-elev/40 p-3.5">
                     <div className="flex h-12 w-10 items-center justify-center rounded-md bg-down/15 text-down"><FileText size={22} /></div>
-                    <div className="min-w-0 flex-1"><div className="truncate text-sm font-bold">{file.name}</div><div className="num text-xs text-mute">{sz(file.size)}</div></div>
+                    <div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{file.name}</div><div className="num text-xs text-mute">{sz(file.size)}</div></div>
                     {phase === 'uploading' || phase === 'extracting' ? <Loader2 size={18} className="animate-spin text-brand" /> : <CheckCircle2 size={18} className="text-up" />}
                   </div>
                   {(phase === 'uploading' || phase === 'extracting') && <div className="mt-3"><div className="mb-1 text-xs text-mute">{phase === 'uploading' ? 'Uploading securely to private storage…' : 'Reading the PDF and extracting rules with AI (this can take up to a minute)…'}</div><ProgressBar value={phase === 'uploading' ? 35 : 80} /></div>}

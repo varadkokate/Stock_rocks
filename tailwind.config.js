@@ -1,25 +1,37 @@
 /** @type {import('tailwindcss').Config} */
+// Every colour resolves to a CSS variable defined in src/index.css, so both themes stay in sync.
+const token = name => `rgb(var(--${name}) / <alpha-value>)`
+
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   darkMode: ['class', '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        bg: 'rgb(var(--bg) / <alpha-value>)',
-        panel: 'rgb(var(--panel) / <alpha-value>)',
-        card: 'rgb(var(--card) / <alpha-value>)',
-        elev: 'rgb(var(--elev) / <alpha-value>)',
-        line: 'rgb(var(--line) / <alpha-value>)',
-        ink: 'rgb(var(--ink) / <alpha-value>)',
-        mute: 'rgb(var(--mute) / <alpha-value>)',
-        brand: '#3987FF',
-        cyan: '#20D5D2',
-        up: '#16C784',
-        down: '#FF5268',
-        warn: '#FFB84D',
+        bg: token('bg'),
+        panel: token('panel'),
+        card: token('card'),
+        elev: token('elev'),
+        line: token('line'),
+        ink: token('ink'),
+        mute: token('mute'),
+        brand: token('brand'),
+        accent: token('accent'),
+        cyan: token('cyan'),
+        up: token('up'),
+        down: token('down'),
+        warn: token('warn'),
       },
-      fontFamily: { sans: ['Manrope', 'system-ui', 'sans-serif'], mono: ['JetBrains Mono', 'ui-monospace', 'monospace'] },
-      boxShadow: { card: '0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.5)', glow: '0 0 40px -8px rgb(57 135 255 / 0.5)' },
+      opacity: { 12: '0.12' },
+      fontFamily: {
+        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
+      },
+      borderRadius: { md: '5px', lg: '6px', xl: '8px', '2xl': '10px' },
+      boxShadow: {
+        card: 'var(--shadow-card)',
+        pop: 'var(--shadow-pop)',
+      },
     },
   },
   plugins: [],

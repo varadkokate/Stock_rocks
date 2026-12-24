@@ -19,12 +19,12 @@ export function Modal({ open, onClose, title, children, footer, width = 'max-w-l
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
-          <motion.div className="absolute inset-0 bg-black/60 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
-          <motion.div initial={{ opacity: 0, y: 20, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.97 }} transition={{ duration: 0.2 }}
-            className={cn('surface gradient-border relative max-h-[88vh] w-full overflow-y-auto bg-card', width)}>
+        <div className="fixed inset-0 z-[100] !m-0 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}>
+          <motion.div className="absolute inset-0 bg-black/65" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.2 }}
+            className={cn('surface !shadow-pop relative max-h-[88vh] w-full overflow-y-auto bg-card', width)}>
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
-              <h3 className="text-base font-bold">{title}</h3>
+              <h3 className="text-base font-semibold">{title}</h3>
               <button onClick={onClose} className="rounded-md p-1 text-mute hover:bg-elev hover:text-ink" aria-label="Close"><X size={18} /></button>
             </div>
             <div className="p-5">{children}</div>
@@ -53,12 +53,12 @@ export function Drawer({ open, onClose, title, subtitle, children, width = 'max-
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label={title}>
-          <motion.div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+        <div className="fixed inset-0 z-[90] !m-0" role="dialog" aria-modal="true" aria-label={title}>
+          <motion.div className="absolute inset-0 bg-black/60" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.aside initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', stiffness: 320, damping: 36 }}
-            className={cn('absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-panel shadow-2xl', width)}>
+            className={cn('absolute right-0 top-0 flex h-full w-full flex-col border-l border-line bg-panel shadow-pop', width)}>
             <div className="flex items-start justify-between border-b border-line px-5 py-4">
-              <div><h3 className="text-base font-bold">{title}</h3>{subtitle && <div className="mt-1 text-xs text-mute">{subtitle}</div>}</div>
+              <div><h3 className="text-base font-semibold">{title}</h3>{subtitle && <div className="mt-1 text-xs text-mute">{subtitle}</div>}</div>
               <button onClick={onClose} className="rounded-md p-1 text-mute hover:bg-elev hover:text-ink" aria-label="Close panel"><X size={18} /></button>
             </div>
             <div className="flex-1 overflow-y-auto p-5">{children}</div>
@@ -76,8 +76,8 @@ export function ToastHost() {
     <div className="pointer-events-none fixed bottom-4 right-4 z-[200] flex w-[min(92vw,360px)] flex-col gap-2" aria-live="polite">
       <AnimatePresence>
         {toasts.map(t => (
-          <motion.div key={t.id} layout initial={{ opacity: 0, x: 40, scale: 0.95 }} animate={{ opacity: 1, x: 0, scale: 1 }} exit={{ opacity: 0, x: 40 }}
-            className="glass pointer-events-auto flex items-start gap-3 rounded-xl border border-line p-3.5 shadow-2xl">
+          <motion.div key={t.id} layout initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }}
+            className="glass pointer-events-auto flex items-start gap-3 rounded-xl border border-line p-3.5 shadow-pop">
             <div className="mt-0.5">{toastIcon[t.kind]}</div>
             <div className="min-w-0 flex-1"><div className="text-sm font-semibold">{t.title}</div>{t.body && <div className="mt-0.5 text-xs text-mute">{t.body}</div>}</div>
             <button onClick={() => dismissToast(t.id)} className="text-mute hover:text-ink" aria-label="Dismiss"><X size={14} /></button>

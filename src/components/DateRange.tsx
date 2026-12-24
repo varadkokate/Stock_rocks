@@ -25,7 +25,7 @@ export function DateRangeSelector({ value, onChange, compact }: { value: Range; 
       <div className="flex flex-wrap gap-1.5">
         {[...presets.map(p => p.label), 'Custom Date Range'].map(l => (
           <button key={l} onClick={() => { const p = presets.find(x => x.label === l); if (p) onChange(p.range()) }}
-            className={cn('rounded-full border px-3 py-1 text-xs font-semibold transition', current === l ? 'border-brand bg-brand/15 text-brand' : 'border-line text-mute hover:border-brand/40 hover:text-ink')}>{l}</button>
+            className={cn('rounded-md border px-3 py-1 text-xs font-semibold transition', current === l ? 'border-brand bg-brand/15 text-brand' : 'border-line text-mute hover:border-brand/40 hover:text-ink')}>{l}</button>
         ))}
       </div>
       <div className={cn('grid gap-3', compact ? 'grid-cols-2' : 'sm:grid-cols-2')}>

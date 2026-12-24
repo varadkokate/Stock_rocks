@@ -13,30 +13,30 @@ function Hero3D() {
   const { reduceMotion } = useApp()
   const mx = useMotionValue(0), my = useMotionValue(0)
   const sx = useSpring(mx, { stiffness: 120, damping: 18 }), sy = useSpring(my, { stiffness: 120, damping: 18 })
-  const rotY = useTransform(sx, [-1, 1], [-14, 14]), rotX = useTransform(sy, [-1, 1], [10, -10])
+  const rotY = useTransform(sx, [-1, 1], [-4, 4]), rotX = useTransform(sy, [-1, 1], [3, -3])
   const bars = [38, 62, 48, 80, 58, 92, 70, 104, 86, 118]
   return (
     <div className="relative hidden h-[300px] items-center justify-center xl:flex" style={{ perspective: 1100 }}
       onMouseMove={e => { if (reduceMotion) return; const r = e.currentTarget.getBoundingClientRect(); mx.set(((e.clientX - r.left) / r.width) * 2 - 1); my.set(((e.clientY - r.top) / r.height) * 2 - 1) }}
       onMouseLeave={() => { mx.set(0); my.set(0) }} aria-hidden>
       <motion.div style={{ rotateX: rotX, rotateY: rotY, transformStyle: 'preserve-3d' }} className="relative h-[250px] w-[340px]">
-        <div className="absolute inset-0 rounded-2xl border border-brand/30 bg-gradient-to-br from-brand/20 to-transparent" style={{ transform: 'translateZ(-50px) scale(1.06)' }} />
-        <div className="glass gradient-border absolute inset-0 rounded-2xl p-5" style={{ transform: 'translateZ(0)' }}>
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest text-mute"><span>Equity curve</span><span className="text-warn">Demo</span></div>
+        <div className="absolute inset-0 rounded-2xl border border-line bg-panel" style={{ transform: 'translateZ(-50px) scale(1.06)' }} />
+        <div className="surface absolute inset-0 p-5" style={{ transform: 'translateZ(0)' }}>
+          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-mute"><span>Equity curve</span><span className="text-warn">Demo</span></div>
           <div className="mt-6 flex h-28 items-end gap-2">
             {bars.map((b, i) => (
-              <motion.div key={i} initial={{ height: 0 }} animate={{ height: b }} transition={{ delay: 0.3 + i * 0.06, duration: 0.6 }} className="flex-1 rounded-t bg-gradient-to-t from-brand/20 to-brand" />
+              <motion.div key={i} initial={{ height: 0 }} animate={{ height: b }} transition={{ delay: 0.3 + i * 0.06, duration: 0.6 }} className="flex-1 rounded-t-sm bg-brand/70" />
             ))}
           </div>
-          <div className="num mt-4 text-2xl font-semibold text-up">+₹2.85 L</div>
+          <div className="num mt-4 pl-24 text-2xl font-semibold text-up">+₹2.85 L</div>
         </div>
-        <motion.div animate={reduceMotion ? {} : { y: [0, -10, 0] }} transition={{ repeat: Infinity, duration: 5, ease: 'easeInOut' }} className="glass absolute -right-8 -top-6 rounded-xl border border-up/30 px-4 py-3 shadow-xl" style={{ transform: 'translateZ(70px)' }}>
-          <div className="text-[10px] font-bold uppercase tracking-wider text-mute">Win rate</div><div className="num text-xl font-semibold text-up">64.2%</div>
+        <motion.div animate={reduceMotion ? {} : { y: 0 }} transition={{ duration: 0.3, ease: 'easeInOut' }} className="glass absolute -right-8 -top-6 rounded-xl border border-line px-4 py-3 shadow-pop" style={{ transform: 'translateZ(70px)' }}>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-mute">Win rate</div><div className="num text-xl font-semibold text-up">64.2%</div>
         </motion.div>
-        <motion.div animate={reduceMotion ? {} : { y: [0, 12, 0] }} transition={{ repeat: Infinity, duration: 6, ease: 'easeInOut' }} className="glass absolute -left-10 bottom-4 rounded-xl border border-cyan/30 px-4 py-3 shadow-xl" style={{ transform: 'translateZ(100px)' }}>
-          <div className="text-[10px] font-bold uppercase tracking-wider text-mute">Rules passed</div><div className="num text-xl font-semibold text-cyan">4 / 5</div>
+        <motion.div animate={reduceMotion ? {} : { y: 0 }} transition={{ duration: 0.3, ease: 'easeInOut' }} className="glass absolute -left-10 bottom-4 rounded-xl border border-line px-4 py-3 shadow-pop" style={{ transform: 'translateZ(100px)' }}>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-mute">Rules passed</div><div className="num text-xl font-semibold text-cyan">4 / 5</div>
         </motion.div>
-        <motion.div animate={reduceMotion ? {} : { y: [0, -8, 0] }} transition={{ repeat: Infinity, duration: 4.5, ease: 'easeInOut', delay: 1 }} className="glass absolute -bottom-6 right-6 rounded-xl border border-brand/30 px-3 py-2 shadow-xl" style={{ transform: 'translateZ(50px)' }}>
+        <motion.div animate={reduceMotion ? {} : { y: 0 }} transition={{ duration: 0.3, ease: 'easeInOut' }} className="glass absolute -bottom-6 right-6 rounded-xl border border-line px-3 py-2 shadow-pop" style={{ transform: 'translateZ(50px)' }}>
           <div className="num text-sm font-semibold">NSE:INFY</div>
         </motion.div>
       </motion.div>
@@ -68,7 +68,7 @@ export default function Overview() {
         <div className="relative grid items-center gap-6 p-6 xl:grid-cols-[1.2fr_1fr] md:p-8">
           <div>
             <div className="mb-3 flex items-center gap-2"><Badge tone="brand" dot>Part 1 · Frontend prototype</Badge><DemoTag /></div>
-            <h1 className="text-3xl font-extrabold leading-tight tracking-tight md:text-[34px]">Welcome back, {settings.name.split(' ')[0]}.<br /><span className="bg-gradient-to-r from-brand to-cyan bg-clip-text text-transparent">Test your strategy before the market does.</span></h1>
+            <h1 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[32px]">Welcome back, {settings.name.split(' ')[0]}.<br /><span className="text-mute">Test your strategy before the market does.</span></h1>
             <p className="mt-3 max-w-lg text-sm text-mute">Upload a PDF of your rules, pick a stock and a historical window, and see exactly how every rule would have been applied. Everything below is simulated demo data.</p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link to="/upload" className="btn-primary"><Upload size={16} />Upload Strategy</Link>
@@ -90,7 +90,7 @@ export default function Overview() {
 
       <Card>
         <CardHeader title="Strategy performance overview" demo sub={range === 'Custom Range' ? `${fmtDate(custom.start)} → ${fmtDate(custom.end)}` : `Last ${range.toLowerCase()} · cumulative and per-period profit & loss`}
-          right={<div className="flex flex-wrap items-center gap-3"><div className="text-right"><div className="text-[11px] text-mute">Net P/L</div><div className={cn('num text-lg font-semibold', tone(net))}>{(net >= 0 ? '+' : '') + compactInr(net)}</div></div><Segmented options={quickRanges} value={range} onChange={setRange} size="sm" /></div>} />
+          right={<div className="flex min-w-0 max-w-full flex-wrap items-center gap-3"><div className="sm:text-right"><div className="text-[11px] text-mute">Net P/L</div><div className={cn('num text-lg font-semibold', tone(net))}>{(net >= 0 ? '+' : '') + compactInr(net)}</div></div><Segmented options={quickRanges} value={range} onChange={setRange} size="sm" /></div>} />
         {range === 'Custom Range' && (
           <div className="mb-4 flex flex-wrap gap-3">
             <input type="date" aria-label="Start date" className="input num !w-auto" value={custom.start} max={custom.end} onChange={e => setCustom({ ...custom, start: e.target.value })} />
@@ -101,14 +101,14 @@ export default function Overview() {
           <div className="h-[320px]">
             <ResponsiveContainer>
               <ComposedChart data={data} margin={{ left: 0, right: 8, top: 8 }}>
-                <defs><linearGradient id="ov" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3987FF" stopOpacity={0.4} /><stop offset="100%" stopColor="#3987FF" stopOpacity={0} /></linearGradient></defs>
-                <CartesianGrid stroke="rgb(var(--line))" strokeOpacity={0.5} vertical={false} />
-                <XAxis dataKey="date" tickFormatter={d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} tick={{ fill: 'rgb(var(--mute))', fontSize: 11 }} axisLine={false} tickLine={false} minTickGap={36} />
+                <defs><linearGradient id="ov" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--brand))" stopOpacity={0.22} /><stop offset="100%" stopColor="rgb(var(--brand))" stopOpacity={0} /></linearGradient></defs>
+                <CartesianGrid stroke="rgb(var(--line))" fill="rgb(var(--panel))" fillOpacity={0.6} vertical={false} />
+                <XAxis dataKey="date" tickFormatter={d => new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} tick={{ fill: 'rgb(var(--mute))', fontSize: 11 }} axisLine={{ stroke: 'rgb(var(--line))' }} tickLine={false} minTickGap={36} />
                 <YAxis tickFormatter={v => compactInr(v)} tick={{ fill: 'rgb(var(--mute))', fontSize: 11 }} axisLine={false} tickLine={false} width={64} />
                 <RTooltip content={<ChartTooltip fmt={v => inr(v)} />} />
                 <ReferenceLine y={0} stroke="rgb(var(--line))" />
-                <Bar dataKey="daily" name="Period P/L" barSize={6} radius={[2, 2, 0, 0]} animationDuration={700}>{data.map((d, i) => <Cell key={i} fill={d.daily >= 0 ? '#16C784' : '#FF5268'} fillOpacity={0.55} />)}</Bar>
-                <Area dataKey="cumulative" name="Cumulative P/L" stroke="#3987FF" strokeWidth={2.4} fill="url(#ov)" animationDuration={900} />
+                <Bar dataKey="daily" name="Period P/L" barSize={6} radius={[2, 2, 0, 0]} animationDuration={700}>{data.map((d, i) => <Cell key={i} fill={d.daily >= 0 ? 'rgb(var(--up))' : 'rgb(var(--down))'} fillOpacity={0.55} />)}</Bar>
+                <Area type="monotone" dataKey="cumulative" name="Cumulative P/L" stroke="rgb(var(--brand))" strokeWidth={1.75} fill="url(#ov)" animationDuration={900} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>
@@ -124,7 +124,7 @@ export default function Overview() {
               <div key={p.name} className="flex items-center gap-3 rounded-lg p-2.5 hover:bg-elev/50"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-down/12 text-down"><FileText size={17} /></div><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{p.name}</div><div className="text-xs text-mute">{p.meta}</div></div><span className="text-xs text-mute">{p.when}</span></div>
             ))}
             {actTab === 'Stocks' && stocks.slice(0, 4).map(s => (
-              <button key={s.symbol} onClick={() => { selectStock(s.symbol); nav('/analysis') }} className="flex w-full items-center gap-3 rounded-lg p-2.5 text-left hover:bg-elev/50"><div className="num flex h-9 w-9 items-center justify-center rounded-lg bg-brand/12 text-[10px] font-bold text-brand">{s.symbol.slice(0, 3)}</div><div className="min-w-0 flex-1"><div className="text-sm font-semibold">{s.name}</div><div className="text-xs text-mute">{s.exchange}:{s.symbol}</div></div><Delta v={s.change} /></button>
+              <button key={s.symbol} onClick={() => { selectStock(s.symbol); nav('/analysis') }} className="flex w-full items-center gap-3 rounded-lg p-2.5 text-left hover:bg-elev/50"><div className="num flex h-9 w-9 items-center justify-center rounded-lg bg-brand/12 text-[10px] font-semibold text-brand">{s.symbol.slice(0, 3)}</div><div className="min-w-0 flex-1"><div className="text-sm font-semibold">{s.name}</div><div className="text-xs text-mute">{s.exchange}:{s.symbol}</div></div><Delta v={s.change} /></button>
             ))}
             {actTab === 'Reports' && reportsMock.slice(0, 4).map(r => (
               <Link to="/reports" key={r.id} className="flex items-center gap-3 rounded-lg p-2.5 hover:bg-elev/50"><div className="flex h-9 w-9 items-center justify-center rounded-lg bg-cyan/12 text-cyan"><BarChart3 size={17} /></div><div className="min-w-0 flex-1"><div className="truncate text-sm font-semibold">{r.kind}</div><div className="text-xs text-mute">{r.stock} · {r.period}</div></div><span className="text-xs text-mute">{fmtDate(r.date)}</span></Link>
@@ -139,8 +139,8 @@ export default function Overview() {
           <div className="p-5 pb-0"><CardHeader title="Strategies" demo sub="Historical results from simulated backtests" right={<Link to="/strategies" className="text-xs font-semibold text-brand">View all</Link>} /></div>
           {loading ? <div className="space-y-2 p-5"><Skeleton className="h-10" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div> : (
             <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="border-b border-line"><tr>{['Strategy', 'Win rate', 'Trades', 'P/L', 'Last analyzed', ''].map(h => <th key={h} className="th">{h}</th>)}</tr></thead>
+              <table className="w-full [&_td]:px-3 [&_th]:px-3 [&_td:first-child]:pl-5 [&_th:first-child]:pl-5">
+                <thead className="border-y border-line bg-panel/60"><tr>{['Strategy', 'Win rate', 'Trades', 'P/L', 'Last analyzed', ''].map(h => <th key={h} className="th">{h}</th>)}</tr></thead>
                 <tbody className="divide-y divide-line/60">
                   {strategies.slice(0, 5).map(s => (
                     <tr key={s.id} className="hover:bg-elev/40">

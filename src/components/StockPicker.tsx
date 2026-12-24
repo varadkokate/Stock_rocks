@@ -29,7 +29,7 @@ export function StockPicker({ value, onSelect, label = 'Stock' }: { value: LiveS
         {busy && <Loader2 size={15} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-mute" />}
       </div>
       {open && q.trim() && (
-        <div className="glass absolute z-40 mt-2 max-h-72 w-full overflow-y-auto rounded-xl border border-line p-1.5 shadow-2xl">
+        <div className="glass absolute z-40 mt-2 max-h-72 w-full overflow-y-auto rounded-xl border border-line p-1.5 shadow-pop">
           {err && <div className="px-3 py-3 text-sm text-down">{err}</div>}
           {!err && !busy && hits.length === 0 && <div className="px-3 py-3 text-sm text-mute">No matches.</div>}
           {hits.map(h => (
